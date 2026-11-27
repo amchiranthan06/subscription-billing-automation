@@ -275,6 +275,44 @@ class PaymentResponse(BaseModel):
     class Config:
         from_attributes = True
 
+# ----------------- DUNNING & RETRY SCHEMAS (MILESTONE 2 - TASK 4) -----------------
+class DunningRetryRequest(BaseModel):
+    force_status: Optional[str] = None  # "success" | "failed" | None (80/20 random)
+
+class DunningQueueItem(BaseModel):
+    invoice_id: str
+    invoice_number: str
+    customer_id: str
+    customer_name: Optional[str] = None
+    subscription_id: Optional[str] = None
+    subscription_status: Optional[str] = None
+    amount_due: Decimal
+    currency: str
+    retry_count: int
+    max_retries: int
+    remaining_retries: int
+    eligible_for_retry: bool
+    last_failure_reason: Optional[str] = None
+    next_retry_at: Optional[datetime] = None
+
+class DunningRetryResponse(BaseModel):
+    invoice_id: str
+    invoice_number: str
+    outcome: str  # "recovered" | "failed" | "exhausted"
+    retry_attempt: int
+    max_retries: int
+    payment_reference: Optional[str] = None
+    invoice_status: str
+    subscription_status: Optional[str] = None
+    message: str
+
+class DunningBatchResponse(BaseModel):
+    processed_count: int
+    recovered_count: int
+    failed_count: int
+    cancelled_count: int
+    results: list[DunningRetryResponse]
+
 # ----------------- AUDIT LOG SCHEMAS -----------------
 class AuditLogResponse(BaseModel):
     id: str

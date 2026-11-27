@@ -242,6 +242,32 @@ A subscription and billing management system built with **FastAPI**, **PostgreSQ
 
 ---
 
+### Milestone 2 — Task 4: Dunning Management & Payment Retries ✅
+* **Objective**: Automatically retry failed payments on past-due subscriptions and handle recovery or cancellation on retry exhaustion.
+* **Requirements Completed**:
+  - **Dunning Retry Policy**: Maximum of 3 retry attempts (`RETRY_SCHEDULE_DAYS = [1, 3, 7]`).
+  - **Dunning Queue**: `GET /api/v1/dunning/queue` surfaces all `past_due` subscriptions and unpaid invoices with failed payment attempts, retry counts, and remaining retries.
+  - **Single & Batch Retries**:
+    - `POST /api/v1/dunning/retry/{invoice_id}`: Retries payment for a specific invoice.
+    - `POST /api/v1/dunning/process-all`: Runs automated retry batch across all eligible queued invoices.
+  - **Lifecycle Synchronization & Audit Trail**:
+    - **Success**: Marks invoice `paid`, transitions subscription `past_due → active`, and logs `dunning_recovery_success`.
+    - **Exhaustion (3rd failure)**: Automatically transitions subscription `past_due → cancelled` and logs `dunning_exhausted` / `dunning_retry_failed`.
+  - **Interactive Frontend (React App)**: **🔄 Dunning & Retries (M2-T4)** tab with retry queue table, simulation mode selector, per-invoice Retry button, and Batch Run button.
+* **Deliverable**: Dunning Engine (`app/services/dunning.py`), Endpoints (`app/api/endpoints/dunning.py`), 6 automated unit tests (`tests/test_dunning_management.py`).
+
+---
+
+### Milestone 2 — Task 5: Tax Calculation & PDF Invoice Generation ✅
+* **Objective**: Calculate taxes on invoices and generate downloadable PDF invoices.
+* **Requirements Completed**:
+  - **Tax Calculation**: `calculate_invoice_financials()` in `app/services/invoice.py` computes subtotal, configurable tax rate (default 10%), and rounded total amount, stored on `Invoice` and itemized in `InvoiceLineItem`.
+  - **PDF Invoice Generation**: `generate_invoice_pdf()` uses **ReportLab** to generate branded downloadable PDF invoices saved in `backend/invoices_pdf/`.
+  - **API Endpoint**: `GET /api/v1/invoices/{id}/pdf` streams the generated PDF invoice as a downloadable attachment.
+* **Deliverable**: Integrated in `app/services/invoice.py` and `app/api/endpoints/invoices.py` with 7 automated unit tests (`tests/test_invoice_generation.py`).
+
+---
+
 ## 🛠️ Project Structure
 
 ```text
@@ -253,7 +279,8 @@ backend/
 │   │   │   ├── auth.py                  # JWT Auth & User endpoints
 │   │   │   ├── billing_cycles.py        # Task 9 Billing cycle endpoints
 │   │   │   ├── customers.py             # Customer CRUD endpoints (Task 6)
-│   │   │   ├── invoices.py              # Milestone 2 Task 1 Invoice endpoints & PDF export
+│   │   │   ├── dunning.py               # Milestone 2 Task 4 Dunning queue & retry endpoints
+│   │   │   ├── invoices.py              # Milestone 2 Task 1 & 5 Invoice endpoints, tax & PDF export
 │   │   │   ├── pages.py                 # Interactive HTML UI pages (Auth, Invoices, Subscriptions & Proration)
 │   │   │   ├── payments.py              # Milestone 2 Task 3 Payment processing & query endpoints
 │   │   │   ├── plans.py                 # Plan CRUD endpoints (Task 5)
@@ -265,7 +292,8 @@ backend/
 │   ├── services/
 │   │   ├── audit.py                     # Task 10 Centralized audit logging service
 │   │   ├── billing_cycle.py             # Task 9 Billing cycle calculation service
-│   │   ├── invoice.py                   # Milestone 2 Task 1 Invoice generation & ReportLab PDF engine
+│   │   ├── dunning.py                   # Milestone 2 Task 4 Dunning & payment retry engine
+│   │   ├── invoice.py                   # Milestone 2 Task 1 & 5 Invoice generation, tax & ReportLab PDF engine
 │   │   ├── payment.py                   # Milestone 2 Task 3 Mock payment engine & webhook handler
 │   │   ├── proration.py                 # Milestone 2 Task 2 Proration calculation & plan change engine
 │   │   └── state_machine.py             # Task 4 State Machine & transition logic
@@ -276,7 +304,8 @@ backend/
 │   ├── test_billing_cycle_engine.py     # Task 9 Billing cycle engine tests (4 tests)
 │   ├── test_customers_api.py            # Task 6 Customer API tests (3 tests)
 │   ├── test_database_schema.py          # Task 2 Schema inspection tests (9 tests)
-│   ├── test_invoice_generation.py       # Milestone 2 Task 1 Invoice tests (7 tests)
+│   ├── test_dunning_management.py       # Milestone 2 Task 4 Dunning & retry tests (6 tests)
+│   ├── test_invoice_generation.py       # Milestone 2 Task 1 & 5 Invoice, tax & PDF tests (7 tests)
 │   ├── test_mock_payment_gateway.py     # Milestone 2 Task 3 Payment Gateway tests (7 tests)
 │   ├── test_plans_api.py                # Task 5 Plan API tests (4 tests)
 │   ├── test_proration_logic.py          # Milestone 2 Task 2 Proration tests (5 tests)
@@ -335,6 +364,9 @@ python backend/tests/test_proration_logic.py
 # Run Mock Payment Gateway & Webhook Tests (Milestone 2 Task 3 - 7 tests)
 python backend/tests/test_mock_payment_gateway.py
 
-# Or run all 66 tests together:
+# Run Dunning Management & Retry Tests (Milestone 2 Task 4 - 6 tests)
+python backend/tests/test_dunning_management.py
+
+# Or run all 72 tests together:
 python -m unittest discover backend/tests
 ```

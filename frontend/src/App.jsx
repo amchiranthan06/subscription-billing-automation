@@ -57,6 +57,13 @@ export default function App() {
   const [processResult, setProcessResult] = useState(null);
   const [processError, setProcessError] = useState('');
 
+  // Dunning & Payment Retries States (Task 4)
+  const [dunningQueue, setDunningQueue] = useState([]);
+  const [dunningLoading, setDunningLoading] = useState(false);
+  const [dunningFeedback, setDunningFeedback] = useState(null);
+  const [dunningError, setDunningError] = useState('');
+  const [dunningForceMode, setDunningForceMode] = useState(''); // '' (random) | 'success' | 'failed'
+
   // Check for saved token on load
   useEffect(() => {
     const token = localStorage.getItem('billflow_token');
@@ -75,6 +82,8 @@ export default function App() {
       } else if (navSection === 'payments') {
         fetchPayments();
         fetchInvoices();
+      } else if (navSection === 'dunning') {
+        fetchDunningQueue();
       }
     }
   }, [user, navSection, searchFilter, statusFilter, startDateFilter, endDateFilter, payStatusFilter]);
@@ -379,6 +388,71 @@ export default function App() {
     }
   };
 
+  const fetchDunningQueue = async () => {
+    try {
+      setDunningLoading(true);
+      setDunningError('');
+      const res = await fetch(`${API_BASE_URL}/dunning/queue`);
+      if (res.ok) {
+        const data = await res.json();
+        setDunningQueue(data);
+      }
+    } catch (err) {
+      setDunningError('Failed to fetch dunning queue');
+    } finally {
+      setDunningLoading(false);
+    }
+  };
+
+  const handleRetryDunningInvoice = async (invoiceId) => {
+    try {
+      setDunningLoading(true);
+      setDunningError('');
+      setDunningFeedback(null);
+      const res = await fetch(`${API_BASE_URL}/dunning/retry/${invoiceId}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ force_status: dunningForceMode || null })
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.detail || 'Dunning retry failed');
+      setDunningFeedback(data);
+      await fetchDunningQueue();
+      fetchInvoices();
+      fetchPayments();
+    } catch (err) {
+      setDunningError(err.message);
+    } finally {
+      setDunningLoading(false);
+    }
+  };
+
+  const handleRunDunningBatch = async () => {
+    try {
+      setDunningLoading(true);
+      setDunningError('');
+      setDunningFeedback(null);
+      const res = await fetch(`${API_BASE_URL}/dunning/process-all`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ force_status: dunningForceMode || null })
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.detail || 'Dunning batch failed');
+      setDunningFeedback({
+        message: `Batch complete: ${data.processed_count} processed (${data.recovered_count} recovered, ${data.failed_count} failed, ${data.cancelled_count} cancelled).`,
+        outcome: data.recovered_count > 0 ? 'recovered' : 'failed'
+      });
+      await fetchDunningQueue();
+      fetchInvoices();
+      fetchPayments();
+    } catch (err) {
+      setDunningError(err.message);
+    } finally {
+      setDunningLoading(false);
+    }
+  };
+
   return (
     <div className="min-h-screen bg-slate-50 flex flex-col font-sans">
       {/* 1. TOP NAVBAR */}
@@ -455,6 +529,18 @@ export default function App() {
             >
               <span className="text-base">💳</span>
               <span>Payments & Webhooks (M2-T3)</span>
+            </button>
+
+            <button
+              onClick={() => setNavSection('dunning')}
+              className={`w-full flex items-center space-x-3 px-3.5 py-2.5 rounded-xl text-sm font-semibold transition text-left ${
+                navSection === 'dunning'
+                  ? 'text-indigo-600 bg-indigo-50'
+                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
+              }`}
+            >
+              <span className="text-base">🔄</span>
+              <span>Dunning & Retries (M2-T4)</span>
             </button>
 
             <button
@@ -881,6 +967,117 @@ export default function App() {
                   <h3 className="text-sm font-bold text-slate-800 mb-3">📊 Payment Workflow</h3>
                   <div className="flex flex-col sm:flex-row items-start sm:items-center gap-2 text-xs text-slate-600">
                     {['Invoice Generated','Process Payment','80% Success / 20% Failure','Webhook Sent','Invoice & Subscription Updated'].map((step, idx, arr) => (
+                      <React.Fragment key={step}>
+                        <span className="px-3 py-1.5 bg-indigo-50 text-indigo-700 rounded-lg font-semibold border border-indigo-100">{step}</span>
+                        {idx < arr.length - 1 && <span className="text-slate-400 font-bold hidden sm:inline">→</span>}
+                      </React.Fragment>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            ) : navSection === 'dunning' ? (
+              /* DUNNING & RETRIES SECTION (Task 4) */
+              <div className="space-y-6">
+                <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+                  <div>
+                    <h2 className="text-2xl font-bold text-slate-900">Dunning &amp; Payment Retries</h2>
+                    <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
+                      Automated retry queue for past-due subscriptions (max 3 attempts). Recovers to Active on success or cancels on exhaustion.
+                    </p>
+                  </div>
+                  <div className="flex items-center space-x-2">
+                    <select
+                      value={dunningForceMode}
+                      onChange={(e) => setDunningForceMode(e.target.value)}
+                      className="px-3 py-2 text-xs rounded-xl border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                    >
+                      <option value="">🎲 Random (80/20)</option>
+                      <option value="success">✅ Force Success</option>
+                      <option value="failed">❌ Force Failure</option>
+                    </select>
+                    <button
+                      onClick={handleRunDunningBatch}
+                      disabled={dunningLoading || dunningQueue.length === 0}
+                      className="inline-flex items-center space-x-2 px-4 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold rounded-xl shadow-sm transition disabled:opacity-50"
+                    >
+                      <span>⚡</span>
+                      <span>Run Dunning Batch</span>
+                    </button>
+                  </div>
+                </div>
+
+                {dunningError && (
+                  <div className="p-3 bg-rose-50 text-rose-700 text-xs rounded-xl border border-rose-200">{dunningError}</div>
+                )}
+                {dunningFeedback && (
+                  <div className={`p-3 text-xs rounded-xl border font-medium ${
+                    dunningFeedback.outcome === 'recovered'
+                      ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                      : 'bg-amber-50 text-amber-800 border-amber-200'
+                  }`}>
+                    {dunningFeedback.message}
+                  </div>
+                )}
+
+                {/* Dunning Queue Table */}
+                <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left text-xs">
+                      <thead className="bg-slate-50 text-slate-600 font-semibold uppercase tracking-wider border-b border-slate-200">
+                        <tr>
+                          <th className="px-4 py-3.5">Invoice #</th>
+                          <th className="px-4 py-3.5">Customer</th>
+                          <th className="px-4 py-3.5">Sub Status</th>
+                          <th className="px-4 py-3.5">Amount Due</th>
+                          <th className="px-4 py-3.5">Retries</th>
+                          <th className="px-4 py-3.5 text-right">Actions</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100 text-slate-700">
+                        {dunningLoading ? (
+                          <tr>
+                            <td colSpan="6" className="px-4 py-8 text-center text-slate-400">Loading dunning queue...</td>
+                          </tr>
+                        ) : dunningQueue.length === 0 ? (
+                          <tr>
+                            <td colSpan="6" className="px-4 py-8 text-center text-slate-400">
+                              No past-due invoices in the dunning queue.
+                            </td>
+                          </tr>
+                        ) : (
+                          dunningQueue.map((item) => (
+                            <tr key={item.invoice_id} className="hover:bg-slate-50/70 transition">
+                              <td className="px-4 py-3 font-mono font-bold text-slate-900">{item.invoice_number}</td>
+                              <td className="px-4 py-3 font-medium text-slate-800">{item.customer_name || 'Customer'}</td>
+                              <td className="px-4 py-3">
+                                <span className="px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider bg-rose-100 text-rose-700">
+                                  {item.subscription_status || 'unpaid'}
+                                </span>
+                              </td>
+                              <td className="px-4 py-3 font-mono font-bold text-slate-900">₹{parseFloat(item.amount_due).toFixed(2)}</td>
+                              <td className="px-4 py-3 font-mono text-slate-600">{item.retry_count} / {item.max_retries}</td>
+                              <td className="px-4 py-3 text-right">
+                                <button
+                                  onClick={() => handleRetryDunningInvoice(item.invoice_id)}
+                                  disabled={!item.eligible_for_retry || dunningLoading}
+                                  className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-semibold transition disabled:opacity-50"
+                                >
+                                  🔄 Retry Payment
+                                </button>
+                              </td>
+                            </tr>
+                          ))
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+
+                {/* Dunning Workflow Card */}
+                <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
+                  <h3 className="text-sm font-bold text-slate-800 mb-3">📊 Dunning Lifecycle</h3>
+                  <div className="flex flex-col sm:flex-row items-start sm:items-center gap-2 text-xs text-slate-600">
+                    {['Payment Failed','Subscription Past Due','Retry Attempt (1-3)','Success → Active / 3 Fails → Cancelled'].map((step, idx, arr) => (
                       <React.Fragment key={step}>
                         <span className="px-3 py-1.5 bg-indigo-50 text-indigo-700 rounded-lg font-semibold border border-indigo-100">{step}</span>
                         {idx < arr.length - 1 && <span className="text-slate-400 font-bold hidden sm:inline">→</span>}
