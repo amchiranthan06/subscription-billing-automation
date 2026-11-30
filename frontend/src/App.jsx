@@ -64,6 +64,12 @@ export default function App() {
   const [dunningError, setDunningError] = useState('');
   const [dunningForceMode, setDunningForceMode] = useState(''); // '' (random) | 'success' | 'failed'
 
+  // Admin Dashboard States (M3 - Task 1)
+  const [dashSummary, setDashSummary] = useState(null);
+  const [dashRevByPlan, setDashRevByPlan] = useState([]);
+  const [dashMetrics, setDashMetrics] = useState(null);
+  const [dashLoading, setDashLoading] = useState(false);
+
   // Check for saved token on load
   useEffect(() => {
     const token = localStorage.getItem('billflow_token');
@@ -84,6 +90,8 @@ export default function App() {
         fetchInvoices();
       } else if (navSection === 'dunning') {
         fetchDunningQueue();
+      } else if (navSection === 'dashboard') {
+        fetchDashboard();
       }
     }
   }, [user, navSection, searchFilter, statusFilter, startDateFilter, endDateFilter, payStatusFilter]);
@@ -453,6 +461,24 @@ export default function App() {
     }
   };
 
+  const fetchDashboard = async () => {
+    try {
+      setDashLoading(true);
+      const [sumRes, revRes, metRes] = await Promise.all([
+        fetch(`${API_BASE_URL}/dashboard/summary`),
+        fetch(`${API_BASE_URL}/dashboard/revenue-by-plan`),
+        fetch(`${API_BASE_URL}/dashboard/subscription-metrics`),
+      ]);
+      if (sumRes.ok) setDashSummary(await sumRes.json());
+      if (revRes.ok) setDashRevByPlan(await revRes.json());
+      if (metRes.ok) setDashMetrics(await metRes.json());
+    } catch (err) {
+      console.error('Dashboard fetch failed:', err);
+    } finally {
+      setDashLoading(false);
+    }
+  };
+
   return (
     <div className="min-h-screen bg-slate-50 flex flex-col font-sans">
       {/* 1. TOP NAVBAR */}
@@ -494,6 +520,18 @@ export default function App() {
             <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400 px-3 py-1">
               Navigation
             </div>
+
+            <button
+              onClick={() => { setNavSection('dashboard'); fetchDashboard(); }}
+              className={`w-full flex items-center space-x-3 px-3.5 py-2.5 rounded-xl text-sm font-semibold transition text-left ${
+                navSection === 'dashboard'
+                  ? 'text-indigo-600 bg-indigo-50'
+                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
+              }`}
+            >
+              <span className="text-base">📊</span>
+              <span>Admin Dashboard (M3-T1)</span>
+            </button>
 
             <button
               onClick={() => setNavSection('subscriptions')}
@@ -567,7 +605,153 @@ export default function App() {
 
           {/* MAIN WORKSPACE */}
           <main className="flex-1 p-6 md:p-8 max-w-7xl overflow-y-auto">
-            {navSection === 'subscriptions' ? (
+            {navSection === 'dashboard' ? (
+              /* ADMIN DASHBOARD SECTION (M3 - Task 1) */
+              <div className="space-y-6">
+                <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+                  <div>
+                    <h2 className="text-2xl font-bold text-slate-900">Admin Dashboard</h2>
+                    <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
+                      Business health overview: MRR, churn rate, trial conversion, and subscription metrics.
+                    </p>
+                  </div>
+                  <button
+                    onClick={fetchDashboard}
+                    disabled={dashLoading}
+                    className="inline-flex items-center space-x-2 px-4 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold rounded-xl shadow-sm transition disabled:opacity-50"
+                  >
+                    <span>🔄</span>
+                    <span>{dashLoading ? 'Refreshing...' : 'Refresh'}</span>
+                  </button>
+                </div>
+
+                {dashLoading && !dashSummary ? (
+                  <div className="p-10 text-center text-slate-400 text-sm">Loading dashboard...</div>
+                ) : dashSummary ? (
+                  <>
+                    {/* KPI Summary Cards */}
+                    <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+                      {[
+                        { label: 'Total Customers', value: dashSummary.total_customers, icon: '👥', color: 'indigo' },
+                        { label: 'MRR', value: `$${parseFloat(dashSummary.mrr).toFixed(2)}`, icon: '💰', color: 'emerald' },
+                        { label: 'Churn Rate', value: `${dashSummary.churn_rate_percent}%`, icon: '📉', color: 'rose' },
+                        { label: 'Trial Conversion', value: `${dashSummary.trial_conversion_rate_percent}%`, icon: '📈', color: 'violet' },
+                      ].map(({ label, value, icon, color }) => (
+                        <div key={label} className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
+                          <div className="text-xl mb-2">{icon}</div>
+                          <div className={`text-2xl font-extrabold text-${color}-600 font-mono`}>{value}</div>
+                          <div className="text-xs text-slate-500 mt-1 font-medium">{label}</div>
+                        </div>
+                      ))}
+                    </div>
+
+                    {/* Subscription Status Breakdown */}
+                    <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
+                      {[
+                        { label: 'Active', count: dashSummary.active_subscriptions, bg: 'bg-emerald-50', text: 'text-emerald-700', border: 'border-emerald-200' },
+                        { label: 'Trial', count: dashSummary.trial_subscriptions, bg: 'bg-indigo-50', text: 'text-indigo-700', border: 'border-indigo-200' },
+                        { label: 'Past Due', count: dashSummary.past_due_subscriptions, bg: 'bg-amber-50', text: 'text-amber-700', border: 'border-amber-200' },
+                        { label: 'Cancelled', count: dashSummary.cancelled_subscriptions, bg: 'bg-rose-50', text: 'text-rose-700', border: 'border-rose-200' },
+                        { label: 'Paused', count: dashSummary.paused_subscriptions, bg: 'bg-slate-50', text: 'text-slate-600', border: 'border-slate-200' },
+                      ].map(({ label, count, bg, text, border }) => (
+                        <div key={label} className={`${bg} border ${border} rounded-2xl p-4 text-center`}>
+                          <div className={`text-3xl font-extrabold font-mono ${text}`}>{count}</div>
+                          <div className={`text-[11px] font-semibold uppercase tracking-wider mt-1 ${text}`}>{label}</div>
+                        </div>
+                      ))}
+                    </div>
+
+                    {/* Revenue by Plan Table */}
+                    {dashRevByPlan.length > 0 && (
+                      <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+                        <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+                          <h3 className="text-sm font-bold text-slate-800">💹 Revenue by Plan</h3>
+                          <span className="text-xs text-slate-400">Monthly contribution</span>
+                        </div>
+                        <div className="overflow-x-auto">
+                          <table className="w-full text-left text-xs">
+                            <thead className="bg-slate-50 text-slate-600 font-semibold uppercase tracking-wider border-b border-slate-200">
+                              <tr>
+                                <th className="px-5 py-3">Plan</th>
+                                <th className="px-5 py-3">Billing</th>
+                                <th className="px-5 py-3">Subscribers</th>
+                                <th className="px-5 py-3">Monthly Revenue</th>
+                                <th className="px-5 py-3">Share</th>
+                              </tr>
+                            </thead>
+                            <tbody className="divide-y divide-slate-100 text-slate-700">
+                              {dashRevByPlan.map((p, idx) => {
+                                const totalRev = dashRevByPlan.reduce((s, x) => s + x.revenue, 0);
+                                const share = totalRev > 0 ? ((p.revenue / totalRev) * 100).toFixed(1) : 0;
+                                return (
+                                  <tr key={idx} className="hover:bg-slate-50/70">
+                                    <td className="px-5 py-3 font-bold text-slate-900">{p.plan}</td>
+                                    <td className="px-5 py-3 capitalize text-slate-500">{p.billing_interval}</td>
+                                    <td className="px-5 py-3 font-mono">{p.subscriber_count}</td>
+                                    <td className="px-5 py-3 font-mono font-bold text-emerald-700">${parseFloat(p.revenue).toFixed(2)}</td>
+                                    <td className="px-5 py-3">
+                                      <div className="flex items-center space-x-2">
+                                        <div className="flex-1 bg-slate-100 rounded-full h-1.5">
+                                          <div className="bg-indigo-500 h-1.5 rounded-full" style={{width: `${share}%`}}></div>
+                                        </div>
+                                        <span className="text-[11px] text-slate-500 font-mono w-10 text-right">{share}%</span>
+                                      </div>
+                                    </td>
+                                  </tr>
+                                );
+                              })}
+                              <tr className="bg-slate-50 font-bold text-slate-900 border-t border-slate-200">
+                                <td className="px-5 py-3" colSpan="3">Total MRR</td>
+                                <td className="px-5 py-3 font-mono text-emerald-700">
+                                  ${dashRevByPlan.reduce((s, p) => s + p.revenue, 0).toFixed(2)}
+                                </td>
+                                <td className="px-5 py-3 text-slate-400 text-[11px]">100%</td>
+                              </tr>
+                            </tbody>
+                          </table>
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Subscription Metrics Status Bar */}
+                    {dashMetrics && (
+                      <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 space-y-4">
+                        <h3 className="text-sm font-bold text-slate-800">📊 Subscription Status Breakdown</h3>
+                        <div className="space-y-2.5">
+                          {dashMetrics.status_breakdown.map((item) => (
+                            <div key={item.status} className="flex items-center space-x-3 text-xs">
+                              <span className="w-20 text-slate-600 font-medium">{item.status}</span>
+                              <div className="flex-1 bg-slate-100 rounded-full h-3">
+                                <div
+                                  className="h-3 rounded-full transition-all"
+                                  style={{ width: `${item.percent}%`, backgroundColor: item.color }}
+                                ></div>
+                              </div>
+                              <span className="w-10 text-right font-mono text-slate-700 font-bold">{item.count}</span>
+                              <span className="w-12 text-right font-mono text-slate-400">{item.percent}%</span>
+                            </div>
+                          ))}
+                        </div>
+                        <div className="grid grid-cols-2 gap-4 pt-3 border-t border-slate-100 text-xs">
+                          <div className="p-3 bg-rose-50 rounded-xl border border-rose-100">
+                            <div className="font-semibold text-rose-700 mb-1">📉 Churn Rate</div>
+                            <div className="text-2xl font-extrabold text-rose-700 font-mono">{dashMetrics.churn_rate.churn_rate_percent}%</div>
+                            <div className="text-[11px] text-rose-500 mt-0.5">{dashMetrics.churn_rate.cancelled_subscriptions} of {dashMetrics.churn_rate.total_subscriptions} cancelled</div>
+                          </div>
+                          <div className="p-3 bg-emerald-50 rounded-xl border border-emerald-100">
+                            <div className="font-semibold text-emerald-700 mb-1">📈 Trial Conversion</div>
+                            <div className="text-2xl font-extrabold text-emerald-700 font-mono">{dashMetrics.trial_conversion.conversion_rate_percent}%</div>
+                            <div className="text-[11px] text-emerald-500 mt-0.5">{dashMetrics.trial_conversion.converted_to_paid} of {dashMetrics.trial_conversion.total_trial_starters} converted</div>
+                          </div>
+                        </div>
+                      </div>
+                    )}
+                  </>
+                ) : (
+                  <div className="p-10 text-center text-slate-400 text-sm">Click Refresh to load dashboard data.</div>
+                )}
+              </div>
+            ) : navSection === 'subscriptions' ? (
               /* SUBSCRIPTIONS & PRORATION SECTION (Task 2) */
               <div className="space-y-6">
                 <div>

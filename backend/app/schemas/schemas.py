@@ -313,6 +313,47 @@ class DunningBatchResponse(BaseModel):
     cancelled_count: int
     results: list[DunningRetryResponse]
 
+# ----------------- DASHBOARD SCHEMAS (MILESTONE 3 - TASK 1) -----------------
+class DashboardSummary(BaseModel):
+    total_customers: int
+    active_subscriptions: int
+    trial_subscriptions: int
+    past_due_subscriptions: int
+    cancelled_subscriptions: int
+    paused_subscriptions: int
+    mrr: float
+    churn_rate_percent: float
+    trial_conversion_rate_percent: float
+    total_subscriptions: int
+
+class RevenuePlanItem(BaseModel):
+    plan: str
+    subscriber_count: int
+    revenue: float
+    billing_interval: str
+
+class StatusBreakdownItem(BaseModel):
+    status: str
+    count: int
+    percent: float
+    color: str
+
+class ChurnRateResponse(BaseModel):
+    total_subscriptions: int
+    cancelled_subscriptions: int
+    churn_rate_percent: float
+
+class TrialConversionResponse(BaseModel):
+    total_trial_starters: int
+    converted_to_paid: int
+    conversion_rate_percent: float
+
+class SubscriptionMetrics(BaseModel):
+    status_breakdown: list[StatusBreakdownItem]
+    total_subscriptions: int
+    churn_rate: ChurnRateResponse
+    trial_conversion: TrialConversionResponse
+
 # ----------------- AUDIT LOG SCHEMAS -----------------
 class AuditLogResponse(BaseModel):
     id: str
