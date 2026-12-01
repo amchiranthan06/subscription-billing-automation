@@ -351,9 +351,13 @@ export default function App() {
   };
 
   const openProcessPaymentModal = (invoice = null) => {
+    const unpaidList = invoices.filter((inv) => (inv.status || '').toLowerCase() === 'unpaid');
     if (invoice) {
       setProcessInvoiceId(String(invoice.id));
       setProcessAmount(parseFloat(invoice.total_amount).toFixed(2));
+    } else if (unpaidList.length > 0) {
+      setProcessInvoiceId(String(unpaidList[0].id));
+      setProcessAmount(parseFloat(unpaidList[0].total_amount).toFixed(2));
     } else {
       setProcessInvoiceId('');
       setProcessAmount('');
@@ -367,7 +371,7 @@ export default function App() {
   const handleProcessPaymentSubmit = async (e) => {
     e.preventDefault();
     if (!processInvoiceId || !processAmount) {
-      setProcessError('Invoice ID and Amount are required');
+      setProcessError('Please select an Invoice and enter an Amount');
       return;
     }
     setProcessLoading(true);
@@ -375,17 +379,31 @@ export default function App() {
     setProcessResult(null);
 
     try {
+      const forceStatus =
+        simulateMode === 'random'
+          ? null
+          : simulateMode === 'failure'
+          ? 'failed'
+          : 'success';
+
       const res = await fetch(`${API_BASE_URL}/payments/process`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          invoice_id: parseInt(processInvoiceId),
+          invoice_id: processInvoiceId.trim(),
           amount: parseFloat(processAmount),
-          simulate_mode: simulateMode
+          force_status: forceStatus
         })
       });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.detail || 'Payment processing failed');
+      if (!res.ok) {
+        const errMsg = Array.isArray(data.detail)
+          ? data.detail.map((d) => d.msg || JSON.stringify(d)).join(', ')
+          : typeof data.detail === 'object'
+          ? JSON.stringify(data.detail)
+          : data.detail || 'Payment processing failed';
+        throw new Error(errMsg);
+      }
       setProcessResult(data);
       fetchPayments();
       fetchInvoices();
@@ -1606,10 +1624,10 @@ export default function App() {
                 <div className="text-xs space-y-1.5 text-slate-700">
                   <div className="flex justify-between"><span className="text-slate-500">Transaction ID:</span><span className="font-mono font-bold">{processResult.payment_reference}</span></div>
                   <div className="flex justify-between"><span className="text-slate-500">Amount:</span><span className="font-mono font-bold">₹{parseFloat(processResult.amount).toFixed(2)}</span></div>
-                  <div className="flex justify-between"><span className="text-slate-500">Invoice ID:</span><span className="font-mono">{processResult.invoice_id}</span></div>
-                  <div className="flex justify-between"><span className="text-slate-500">Webhook Event:</span><span className="font-semibold text-indigo-700">{processResult.webhook_event}</span></div>
-                  {processResult.message && (
-                    <div className="mt-2 text-[11px] text-slate-500 italic">{processResult.message}</div>
+                  <div className="flex justify-between"><span className="text-slate-500">Invoice:</span><span className="font-mono">{processResult.invoice_number || processResult.invoice_id}</span></div>
+                  <div className="flex justify-between"><span className="text-slate-500">Webhook Event:</span><span className="font-semibold text-indigo-700">{processResult.webhook_outcome?.event || processResult.webhook_event || '-'}</span></div>
+                  {(processResult.webhook_outcome?.message || processResult.message) && (
+                    <div className="mt-2 text-[11px] text-slate-500 italic">{processResult.webhook_outcome?.message || processResult.message}</div>
                   )}
                 </div>
                 <button
@@ -1626,16 +1644,39 @@ export default function App() {
                 )}
 
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">Invoice ID</label>
-                  <input
-                    type="number"
-                    min="1"
-                    value={processInvoiceId}
-                    onChange={(e) => setProcessInvoiceId(e.target.value)}
-                    placeholder="e.g. 1"
-                    required
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500"
-                  />
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">Select Invoice</label>
+                  {invoices.filter((inv) => (inv.status || '').toLowerCase() === 'unpaid').length > 0 ? (
+                    <select
+                      value={processInvoiceId}
+                      onChange={(e) => {
+                        const selected = invoices.find((inv) => String(inv.id) === e.target.value);
+                        setProcessInvoiceId(e.target.value);
+                        if (selected) {
+                          setProcessAmount(parseFloat(selected.total_amount).toFixed(2));
+                        }
+                      }}
+                      required
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                    >
+                      <option value="">-- Choose an unpaid invoice --</option>
+                      {invoices
+                        .filter((inv) => (inv.status || '').toLowerCase() === 'unpaid')
+                        .map((inv) => (
+                          <option key={inv.id} value={inv.id}>
+                            {inv.invoice_number} — {inv.customer_name || 'Customer'} (₹{parseFloat(inv.total_amount).toFixed(2)})
+                          </option>
+                        ))}
+                    </select>
+                  ) : (
+                    <input
+                      type="text"
+                      value={processInvoiceId}
+                      onChange={(e) => setProcessInvoiceId(e.target.value)}
+                      placeholder="Paste Invoice UUID..."
+                      required
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                    />
+                  )}
                 </div>
 
                 <div>
