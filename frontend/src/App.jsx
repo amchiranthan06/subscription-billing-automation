@@ -70,6 +70,29 @@ export default function App() {
   const [dashMetrics, setDashMetrics] = useState(null);
   const [dashLoading, setDashLoading] = useState(false);
 
+  // Plans & Customers States (M1)
+  const [customers, setCustomers] = useState([]);
+  const [custLoading, setCustLoading] = useState(false);
+  const [isPlanModalOpen, setIsPlanModalOpen] = useState(false);
+  const [planForm, setPlanForm] = useState({ name: '', code: '', price: '', billing_interval: 'monthly', trial_days: '14', description: '' });
+  const [planFormError, setPlanFormError] = useState('');
+  const [isCustModalOpen, setIsCustModalOpen] = useState(false);
+  const [custForm, setCustForm] = useState({ name: '', email: '', company_name: '', country: 'US', currency: 'USD' });
+  const [custFormError, setCustFormError] = useState('');
+
+  // Create Subscription & Billing Cycles States
+  const [isCreateSubModalOpen, setIsCreateSubModalOpen] = useState(false);
+  const [newSubForm, setNewSubForm] = useState({ customer_id: '', plan_id: '', start_with_trial: true });
+  const [newSubError, setNewSubError] = useState('');
+  const [subActionMsg, setSubActionMsg] = useState('');
+  const [billingCycles, setBillingCycles] = useState([]);
+  const [selectedSubCyclesId, setSelectedSubCyclesId] = useState(null);
+
+  // Audit Logs States
+  const [auditLogs, setAuditLogs] = useState([]);
+  const [auditLoading, setAuditLoading] = useState(false);
+  const [auditEntityFilter, setAuditEntityFilter] = useState('');
+
   // Check for saved token on load
   useEffect(() => {
     const token = localStorage.getItem('billflow_token');
@@ -85,6 +108,7 @@ export default function App() {
         fetchInvoices();
       } else if (navSection === 'subscriptions') {
         fetchSubscriptionsAndPlans();
+        fetchCustomers();
       } else if (navSection === 'payments') {
         fetchPayments();
         fetchInvoices();
@@ -92,9 +116,15 @@ export default function App() {
         fetchDunningQueue();
       } else if (navSection === 'dashboard') {
         fetchDashboard();
+      } else if (navSection === 'plans') {
+        fetchSubscriptionsAndPlans();
+      } else if (navSection === 'customers') {
+        fetchCustomers();
+      } else if (navSection === 'audit') {
+        fetchAuditLogs();
       }
     }
-  }, [user, navSection, searchFilter, statusFilter, startDateFilter, endDateFilter, payStatusFilter]);
+  }, [user, navSection, searchFilter, statusFilter, startDateFilter, endDateFilter, payStatusFilter, auditEntityFilter]);
 
   const fetchUserProfile = async (token) => {
     try {
@@ -497,6 +527,151 @@ export default function App() {
     }
   };
 
+  const fetchCustomers = async () => {
+    try {
+      setCustLoading(true);
+      const res = await fetch(`${API_BASE_URL}/customers`);
+      if (res.ok) setCustomers(await res.json());
+    } catch (err) {
+      console.error('Failed to fetch customers:', err);
+    } finally {
+      setCustLoading(false);
+    }
+  };
+
+  const handleCreateCustomer = async (e) => {
+    e.preventDefault();
+    setCustFormError('');
+    try {
+      const res = await fetch(`${API_BASE_URL}/customers`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(custForm)
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(typeof data.detail === 'string' ? data.detail : JSON.stringify(data.detail));
+      setIsCustModalOpen(false);
+      setCustForm({ name: '', email: '', company_name: '', country: 'US', currency: 'USD' });
+      fetchCustomers();
+    } catch (err) {
+      setCustFormError(err.message);
+    }
+  };
+
+  const handleCreatePlan = async (e) => {
+    e.preventDefault();
+    setPlanFormError('');
+    try {
+      const res = await fetch(`${API_BASE_URL}/plans`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          ...planForm,
+          price: parseFloat(planForm.price),
+          trial_days: parseInt(planForm.trial_days) || 0,
+          code: planForm.code || undefined
+        })
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(typeof data.detail === 'string' ? data.detail : JSON.stringify(data.detail));
+      setIsPlanModalOpen(false);
+      setPlanForm({ name: '', code: '', price: '', billing_interval: 'monthly', trial_days: '14', description: '' });
+      fetchSubscriptionsAndPlans();
+    } catch (err) {
+      setPlanFormError(err.message);
+    }
+  };
+
+  const handleTogglePlanArchive = async (plan) => {
+    try {
+      const url = plan.is_active
+        ? `${API_BASE_URL}/plans/${plan.id}/archive`
+        : `${API_BASE_URL}/plans/${plan.id}`;
+      const res = await fetch(url, {
+        method: plan.is_active ? 'PATCH' : 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: plan.is_active ? undefined : JSON.stringify({ is_active: true })
+      });
+      if (res.ok) fetchSubscriptionsAndPlans();
+    } catch (err) {
+      console.error('Toggle plan status failed:', err);
+    }
+  };
+
+  const handleCreateSubscription = async (e) => {
+    e.preventDefault();
+    setNewSubError('');
+    try {
+      const res = await fetch(`${API_BASE_URL}/subscriptions`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(newSubForm)
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(typeof data.detail === 'string' ? data.detail : JSON.stringify(data.detail));
+      setIsCreateSubModalOpen(false);
+      setNewSubForm({ customer_id: '', plan_id: '', start_with_trial: true });
+      setSubActionMsg('Subscription created successfully!');
+      fetchSubscriptionsAndPlans();
+    } catch (err) {
+      setNewSubError(err.message);
+    }
+  };
+
+  const handleSubLifecycleAction = async (subId, action) => {
+    try {
+      setSubActionMsg('');
+      const body = action === 'cancel' ? JSON.stringify({ timing: 'immediate', reason: 'Cancelled from UI' }) : undefined;
+      const res = await fetch(`${API_BASE_URL}/subscriptions/${subId}/${action}`, {
+        method: 'POST',
+        headers: body ? { 'Content-Type': 'application/json' } : undefined,
+        body
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.detail || `Failed to ${action} subscription`);
+      setSubActionMsg(`Subscription ${action}d successfully (status: ${data.status}).`);
+      fetchSubscriptionsAndPlans();
+    } catch (err) {
+      setSubActionMsg(`Error: ${err.message}`);
+    }
+  };
+
+  const fetchBillingCycles = async (subId) => {
+    try {
+      setSelectedSubCyclesId(subId);
+      const res = await fetch(`${API_BASE_URL}/billing-cycles/subscription/${subId}`);
+      if (res.ok) setBillingCycles(await res.json());
+    } catch (err) {
+      console.error('Failed to fetch billing cycles:', err);
+    }
+  };
+
+  const handleGenerateBillingCycle = async (subId) => {
+    try {
+      const res = await fetch(`${API_BASE_URL}/billing-cycles/generate/${subId}`, { method: 'POST' });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.detail || 'Failed to generate billing cycle');
+      setSubActionMsg(`Billing cycle #${data.cycle_index} generated!`);
+      fetchBillingCycles(subId);
+    } catch (err) {
+      setSubActionMsg(`Error: ${err.message}`);
+    }
+  };
+
+  const fetchAuditLogs = async () => {
+    try {
+      setAuditLoading(true);
+      const params = new URLSearchParams();
+      if (auditEntityFilter) params.append('entity_type', auditEntityFilter);
+      const res = await fetch(`${API_BASE_URL}/audit-logs?${params.toString()}`);
+      if (res.ok) setAuditLogs(await res.json());
+    } catch (err) {
+      console.error('Failed to fetch audit logs:', err);
+    } finally {
+      setAuditLoading(false);
+    }
+  };
+
   return (
     <div className="min-h-screen bg-slate-50 flex flex-col font-sans">
       {/* 1. TOP NAVBAR */}
@@ -600,6 +775,42 @@ export default function App() {
             </button>
 
             <button
+              onClick={() => setNavSection('plans')}
+              className={`w-full flex items-center space-x-3 px-3.5 py-2.5 rounded-xl text-sm font-semibold transition text-left ${
+                navSection === 'plans'
+                  ? 'text-indigo-600 bg-indigo-50'
+                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
+              }`}
+            >
+              <span className="text-base">📦</span>
+              <span>Plans</span>
+            </button>
+
+            <button
+              onClick={() => setNavSection('customers')}
+              className={`w-full flex items-center space-x-3 px-3.5 py-2.5 rounded-xl text-sm font-semibold transition text-left ${
+                navSection === 'customers'
+                  ? 'text-indigo-600 bg-indigo-50'
+                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
+              }`}
+            >
+              <span className="text-base">👥</span>
+              <span>Customers</span>
+            </button>
+
+            <button
+              onClick={() => setNavSection('audit')}
+              className={`w-full flex items-center space-x-3 px-3.5 py-2.5 rounded-xl text-sm font-semibold transition text-left ${
+                navSection === 'audit'
+                  ? 'text-indigo-600 bg-indigo-50'
+                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
+              }`}
+            >
+              <span className="text-base">📜</span>
+              <span>Audit Logs</span>
+            </button>
+
+            <button
               onClick={() => setNavSection('profile')}
               className={`w-full flex items-center space-x-3 px-3.5 py-2.5 rounded-xl text-sm font-semibold transition text-left ${
                 navSection === 'profile'
@@ -613,9 +824,9 @@ export default function App() {
 
             <div className="pt-6 mt-6 border-t border-slate-100">
               <div className="p-3 bg-indigo-50/60 rounded-xl border border-indigo-100 text-xs text-indigo-900">
-                <div className="font-bold mb-1">Milestone 2 Active</div>
+                <div className="font-bold mb-1">Full Stack Connected</div>
                 <div className="text-[11px] text-indigo-700">
-                  Task 3: Mock Payment Gateway (80/20 probability) & Automated Webhook Lifecycle.
+                  All Milestone 1, 2 &amp; 3 APIs connected to UI.
                 </div>
               </div>
             </div>
@@ -770,14 +981,37 @@ export default function App() {
                 )}
               </div>
             ) : navSection === 'subscriptions' ? (
-              /* SUBSCRIPTIONS & PRORATION SECTION (Task 2) */
+              /* SUBSCRIPTIONS & PRORATION SECTION (Task 2 + M1 Lifecycle) */
               <div className="space-y-6">
-                <div>
-                  <h2 className="text-2xl font-bold text-slate-900">Subscription & Proration Engine</h2>
-                  <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
-                    Upgrade or downgrade subscription plans mid-cycle with mathematically fair credit and debit adjustments.
-                  </p>
+                <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+                  <div>
+                    <h2 className="text-2xl font-bold text-slate-900">Subscription & Proration Engine</h2>
+                    <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
+                      Create subscriptions, manage lifecycle (pause/resume/cancel), view billing cycles, and upgrade/downgrade mid-cycle.
+                    </p>
+                  </div>
+                  <button
+                    onClick={() => {
+                      setNewSubError('');
+                      setNewSubForm({
+                        customer_id: customers[0]?.id || '',
+                        plan_id: plans.find(p => p.is_active)?.id || '',
+                        start_with_trial: true
+                      });
+                      setIsCreateSubModalOpen(true);
+                    }}
+                    className="inline-flex items-center space-x-2 px-4 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold rounded-xl shadow-sm transition"
+                  >
+                    <span>+</span>
+                    <span>New Subscription</span>
+                  </button>
                 </div>
+
+                {subActionMsg && (
+                  <div className="p-3 bg-indigo-50 text-indigo-800 text-xs rounded-xl border border-indigo-200 font-medium">
+                    {subActionMsg}
+                  </div>
+                )}
 
                 {/* Subscriptions Grid */}
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
@@ -815,20 +1049,62 @@ export default function App() {
                           </div>
 
                           <div className="p-3 bg-slate-50 rounded-xl flex justify-between items-center text-xs">
-                            <span className="text-slate-500 font-medium">Current Plan:</span>
-                            <span className="font-bold text-indigo-700">{planName}</span>
+                            <span className="text-slate-500 font-medium">Current Plan &amp; Status:</span>
+                            <div className="flex items-center space-x-2">
+                              <span className="font-bold text-indigo-700">{planName}</span>
+                              <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${
+                                s.status === 'active' ? 'bg-emerald-100 text-emerald-700' :
+                                s.status === 'trial' ? 'bg-indigo-100 text-indigo-700' :
+                                s.status === 'past_due' ? 'bg-amber-100 text-amber-700' :
+                                s.status === 'paused' ? 'bg-slate-200 text-slate-700' :
+                                'bg-rose-100 text-rose-700'
+                              }`}>{s.status}</span>
+                            </div>
                           </div>
 
-                          <div className="flex justify-between items-center pt-2">
-                            <button
-                              onClick={() => fetchPlanHistory(s.id)}
-                              className="text-xs text-slate-500 hover:text-slate-700 font-semibold underline"
-                            >
-                              View History
-                            </button>
+                          <div className="flex flex-wrap justify-between items-center gap-2 pt-2">
+                            <div className="flex items-center space-x-2">
+                              <button
+                                onClick={() => fetchPlanHistory(s.id)}
+                                className="text-xs text-slate-500 hover:text-slate-700 font-semibold underline"
+                              >
+                                History
+                              </button>
+                              <button
+                                onClick={() => fetchBillingCycles(s.id)}
+                                className="text-xs text-indigo-600 hover:text-indigo-800 font-semibold underline"
+                              >
+                                Cycles
+                              </button>
+                              {s.status === 'active' && (
+                                <button
+                                  onClick={() => handleSubLifecycleAction(s.id, 'pause')}
+                                  className="px-2 py-1 bg-amber-50 hover:bg-amber-100 text-amber-700 rounded-lg text-[11px] font-semibold"
+                                >
+                                  Pause
+                                </button>
+                              )}
+                              {s.status === 'paused' && (
+                                <button
+                                  onClick={() => handleSubLifecycleAction(s.id, 'resume')}
+                                  className="px-2 py-1 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 rounded-lg text-[11px] font-semibold"
+                                >
+                                  Resume
+                                </button>
+                              )}
+                              {s.status !== 'cancelled' && (
+                                <button
+                                  onClick={() => handleSubLifecycleAction(s.id, 'cancel')}
+                                  className="px-2 py-1 bg-rose-50 hover:bg-rose-100 text-rose-700 rounded-lg text-[11px] font-semibold"
+                                >
+                                  Cancel
+                                </button>
+                              )}
+                            </div>
                             <button
                               onClick={() => openPlanChangeModal(s)}
-                              className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-semibold shadow-sm transition"
+                              disabled={s.status === 'cancelled'}
+                              className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-semibold shadow-sm transition disabled:opacity-40"
                             >
                               Upgrade / Change Plan
                             </button>
@@ -891,6 +1167,42 @@ export default function App() {
                     )}
                   </div>
                 </div>
+
+                {/* Billing Cycles Panel */}
+                {selectedSubCyclesId && (
+                  <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm space-y-4">
+                    <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+                      <h3 className="font-bold text-slate-900 text-sm md:text-base">
+                        🔁 Billing Cycles (Sub #{selectedSubCyclesId.substring(0, 8)})
+                      </h3>
+                      <button
+                        onClick={() => handleGenerateBillingCycle(selectedSubCyclesId)}
+                        className="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-semibold transition"
+                      >
+                        + Generate Cycle
+                      </button>
+                    </div>
+                    {billingCycles.length === 0 ? (
+                      <p className="text-xs text-slate-400">No billing cycles recorded yet.</p>
+                    ) : (
+                      <div className="space-y-2">
+                        {billingCycles.map((bc) => (
+                          <div key={bc.id} className="p-3 bg-slate-50 rounded-xl border border-slate-200 flex justify-between items-center text-xs">
+                            <div>
+                              <span className="font-bold text-slate-800">Cycle #{bc.cycle_index}</span>
+                              <span className="text-slate-500 ml-2">
+                                {new Date(bc.cycle_start_date).toLocaleDateString()} → {new Date(bc.cycle_end_date).toLocaleDateString()}
+                              </span>
+                            </div>
+                            <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase bg-indigo-100 text-indigo-700">
+                              {bc.status}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                )}
               </div>
             ) : navSection === 'invoices' ? (
               /* INVOICES SECTION (Task 1) */
@@ -1285,6 +1597,161 @@ export default function App() {
                         {idx < arr.length - 1 && <span className="text-slate-400 font-bold hidden sm:inline">→</span>}
                       </React.Fragment>
                     ))}
+                  </div>
+                </div>
+              </div>
+            ) : navSection === 'plans' ? (
+              /* PLANS MANAGEMENT SECTION */
+              <div className="space-y-6">
+                <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+                  <div>
+                    <h2 className="text-2xl font-bold text-slate-900">Subscription Plans</h2>
+                    <p className="text-xs sm:text-sm text-slate-500 mt-0.5">Create, manage, and archive recurring billing plans.</p>
+                  </div>
+                  <button
+                    onClick={() => { setPlanFormError(''); setIsPlanModalOpen(true); }}
+                    className="inline-flex items-center space-x-2 px-4 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold rounded-xl shadow-sm transition"
+                  >
+                    <span>+</span>
+                    <span>Create Plan</span>
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+                  {plans.map((p) => (
+                    <div key={p.id} className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm space-y-3">
+                      <div className="flex justify-between items-start">
+                        <div>
+                          <h3 className="font-bold text-slate-900 text-base">{p.name}</h3>
+                          <p className="text-[11px] font-mono text-slate-400">{p.code || p.id.substring(0, 8)}</p>
+                        </div>
+                        <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase ${p.is_active ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-200 text-slate-600'}`}>
+                          {p.is_active ? 'Active' : 'Archived'}
+                        </span>
+                      </div>
+                      <div className="text-2xl font-extrabold font-mono text-slate-900">
+                        ${parseFloat(p.price).toFixed(2)}
+                        <span className="text-xs font-normal text-slate-400"> / {p.billing_interval}</span>
+                      </div>
+                      <p className="text-xs text-slate-500">{p.description || 'Recurring subscription plan'}</p>
+                      <div className="flex justify-between items-center pt-2 border-t border-slate-100 text-xs">
+                        <span className="text-slate-400">Trial: {p.trial_days} days</span>
+                        <button
+                          onClick={() => handleTogglePlanArchive(p)}
+                          className={`px-3 py-1 rounded-lg font-semibold ${p.is_active ? 'bg-amber-50 text-amber-700 hover:bg-amber-100' : 'bg-emerald-50 text-emerald-700 hover:bg-emerald-100'}`}
+                        >
+                          {p.is_active ? 'Archive' : 'Activate'}
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            ) : navSection === 'customers' ? (
+              /* CUSTOMERS MANAGEMENT SECTION */
+              <div className="space-y-6">
+                <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+                  <div>
+                    <h2 className="text-2xl font-bold text-slate-900">Customers</h2>
+                    <p className="text-xs sm:text-sm text-slate-500 mt-0.5">Manage customer accounts, billing currencies, and companies.</p>
+                  </div>
+                  <button
+                    onClick={() => { setCustFormError(''); setIsCustModalOpen(true); }}
+                    className="inline-flex items-center space-x-2 px-4 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold rounded-xl shadow-sm transition"
+                  >
+                    <span>+</span>
+                    <span>Add Customer</span>
+                  </button>
+                </div>
+
+                <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left text-xs">
+                      <thead className="bg-slate-50 text-slate-600 font-semibold uppercase tracking-wider border-b border-slate-200">
+                        <tr>
+                          <th className="px-4 py-3.5">Name</th>
+                          <th className="px-4 py-3.5">Email</th>
+                          <th className="px-4 py-3.5">Company</th>
+                          <th className="px-4 py-3.5">Country</th>
+                          <th className="px-4 py-3.5">Currency</th>
+                          <th className="px-4 py-3.5">Created</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100 text-slate-700">
+                        {custLoading ? (
+                          <tr><td colSpan="6" className="px-4 py-8 text-center text-slate-400">Loading customers...</td></tr>
+                        ) : customers.length === 0 ? (
+                          <tr><td colSpan="6" className="px-4 py-8 text-center text-slate-400">No customers found.</td></tr>
+                        ) : (
+                          customers.map((c) => (
+                            <tr key={c.id} className="hover:bg-slate-50/70">
+                              <td className="px-4 py-3 font-bold text-slate-900">{c.name}</td>
+                              <td className="px-4 py-3 text-slate-600">{c.email}</td>
+                              <td className="px-4 py-3 text-slate-500">{c.company_name || '-'}</td>
+                              <td className="px-4 py-3">{c.country}</td>
+                              <td className="px-4 py-3 font-mono">{c.currency}</td>
+                              <td className="px-4 py-3 text-slate-500">{c.created_at ? new Date(c.created_at).toLocaleDateString() : '-'}</td>
+                            </tr>
+                          ))
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              </div>
+            ) : navSection === 'audit' ? (
+              /* AUDIT LOGS SECTION */
+              <div className="space-y-6">
+                <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+                  <div>
+                    <h2 className="text-2xl font-bold text-slate-900">Audit Logs</h2>
+                    <p className="text-xs sm:text-sm text-slate-500 mt-0.5">Immutable compliance trail across plans, subscriptions, invoices, and payments.</p>
+                  </div>
+                  <select
+                    value={auditEntityFilter}
+                    onChange={(e) => setAuditEntityFilter(e.target.value)}
+                    className="px-3 py-2 text-xs rounded-xl border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  >
+                    <option value="">All Entities</option>
+                    <option value="plan">Plan</option>
+                    <option value="subscription">Subscription</option>
+                    <option value="invoice">Invoice</option>
+                    <option value="payment">Payment</option>
+                  </select>
+                </div>
+
+                <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left text-xs">
+                      <thead className="bg-slate-50 text-slate-600 font-semibold uppercase tracking-wider border-b border-slate-200">
+                        <tr>
+                          <th className="px-4 py-3.5">Timestamp</th>
+                          <th className="px-4 py-3.5">Entity</th>
+                          <th className="px-4 py-3.5">Action</th>
+                          <th className="px-4 py-3.5">Performed By</th>
+                          <th className="px-4 py-3.5">Details</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100 text-slate-700">
+                        {auditLoading ? (
+                          <tr><td colSpan="5" className="px-4 py-8 text-center text-slate-400">Loading audit logs...</td></tr>
+                        ) : auditLogs.length === 0 ? (
+                          <tr><td colSpan="5" className="px-4 py-8 text-center text-slate-400">No audit logs found.</td></tr>
+                        ) : (
+                          auditLogs.map((log) => (
+                            <tr key={log.id} className="hover:bg-slate-50/70">
+                              <td className="px-4 py-3 text-slate-500 whitespace-nowrap">{log.created_at ? new Date(log.created_at).toLocaleString() : '-'}</td>
+                              <td className="px-4 py-3 font-semibold uppercase text-[10px] text-indigo-700">{log.entity_type}</td>
+                              <td className="px-4 py-3 font-mono font-bold text-slate-900">{log.action}</td>
+                              <td className="px-4 py-3 text-slate-600">{log.performed_by}</td>
+                              <td className="px-4 py-3 font-mono text-[11px] text-slate-500 max-w-xs truncate">
+                                {log.new_value ? JSON.stringify(log.new_value) : '-'}
+                              </td>
+                            </tr>
+                          ))
+                        )}
+                      </tbody>
+                    </table>
                   </div>
                 </div>
               </div>
@@ -1781,6 +2248,120 @@ export default function App() {
             >
               Close
             </button>
+          </div>
+        </div>
+      )}
+
+      {/* CREATE PLAN MODAL */}
+      {isPlanModalOpen && (
+        <div className="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl border border-slate-200 space-y-4">
+            <div className="flex justify-between items-center border-b border-slate-100 pb-3">
+              <h3 className="font-bold text-slate-900 text-base">📦 Create Plan</h3>
+              <button onClick={() => setIsPlanModalOpen(false)} className="text-slate-400 hover:text-slate-600 text-lg">&times;</button>
+            </div>
+            {planFormError && <div className="p-3 bg-rose-50 text-rose-700 text-xs rounded-xl border border-rose-200">{planFormError}</div>}
+            <form onSubmit={handleCreatePlan} className="space-y-3 text-xs">
+              <div>
+                <label className="block font-semibold text-slate-700 mb-1">Plan Name</label>
+                <input type="text" required value={planForm.name} onChange={(e) => setPlanForm({ ...planForm, name: e.target.value })} placeholder="e.g. Growth Plan" className="w-full px-3 py-2 rounded-xl border border-slate-300" />
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">Price ($)</label>
+                  <input type="number" step="0.01" min="0.01" required value={planForm.price} onChange={(e) => setPlanForm({ ...planForm, price: e.target.value })} placeholder="49.00" className="w-full px-3 py-2 rounded-xl border border-slate-300" />
+                </div>
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">Interval</label>
+                  <select value={planForm.billing_interval} onChange={(e) => setPlanForm({ ...planForm, billing_interval: e.target.value })} className="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white">
+                    <option value="monthly">Monthly</option>
+                    <option value="annual">Annual</option>
+                  </select>
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">Code (optional)</label>
+                  <input type="text" value={planForm.code} onChange={(e) => setPlanForm({ ...planForm, code: e.target.value })} placeholder="growth-monthly" className="w-full px-3 py-2 rounded-xl border border-slate-300" />
+                </div>
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">Trial Days</label>
+                  <input type="number" min="0" value={planForm.trial_days} onChange={(e) => setPlanForm({ ...planForm, trial_days: e.target.value })} className="w-full px-3 py-2 rounded-xl border border-slate-300" />
+                </div>
+              </div>
+              <div className="flex justify-end space-x-2 pt-2">
+                <button type="button" onClick={() => setIsPlanModalOpen(false)} className="px-4 py-2 text-slate-600 hover:bg-slate-100 rounded-xl font-semibold">Cancel</button>
+                <button type="submit" className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl font-semibold">Create Plan</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* ADD CUSTOMER MODAL */}
+      {isCustModalOpen && (
+        <div className="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl border border-slate-200 space-y-4">
+            <div className="flex justify-between items-center border-b border-slate-100 pb-3">
+              <h3 className="font-bold text-slate-900 text-base">👥 Add Customer</h3>
+              <button onClick={() => setIsCustModalOpen(false)} className="text-slate-400 hover:text-slate-600 text-lg">&times;</button>
+            </div>
+            {custFormError && <div className="p-3 bg-rose-50 text-rose-700 text-xs rounded-xl border border-rose-200">{custFormError}</div>}
+            <form onSubmit={handleCreateCustomer} className="space-y-3 text-xs">
+              <div>
+                <label className="block font-semibold text-slate-700 mb-1">Full Name</label>
+                <input type="text" required value={custForm.name} onChange={(e) => setCustForm({ ...custForm, name: e.target.value })} placeholder="Jane Doe" className="w-full px-3 py-2 rounded-xl border border-slate-300" />
+              </div>
+              <div>
+                <label className="block font-semibold text-slate-700 mb-1">Email</label>
+                <input type="email" required value={custForm.email} onChange={(e) => setCustForm({ ...custForm, email: e.target.value })} placeholder="jane@company.com" className="w-full px-3 py-2 rounded-xl border border-slate-300" />
+              </div>
+              <div>
+                <label className="block font-semibold text-slate-700 mb-1">Company (optional)</label>
+                <input type="text" value={custForm.company_name} onChange={(e) => setCustForm({ ...custForm, company_name: e.target.value })} placeholder="Acme Inc." className="w-full px-3 py-2 rounded-xl border border-slate-300" />
+              </div>
+              <div className="flex justify-end space-x-2 pt-2">
+                <button type="button" onClick={() => setIsCustModalOpen(false)} className="px-4 py-2 text-slate-600 hover:bg-slate-100 rounded-xl font-semibold">Cancel</button>
+                <button type="submit" className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl font-semibold">Add Customer</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* CREATE SUBSCRIPTION MODAL */}
+      {isCreateSubModalOpen && (
+        <div className="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl border border-slate-200 space-y-4">
+            <div className="flex justify-between items-center border-b border-slate-100 pb-3">
+              <h3 className="font-bold text-slate-900 text-base">🔁 New Subscription</h3>
+              <button onClick={() => setIsCreateSubModalOpen(false)} className="text-slate-400 hover:text-slate-600 text-lg">&times;</button>
+            </div>
+            {newSubError && <div className="p-3 bg-rose-50 text-rose-700 text-xs rounded-xl border border-rose-200">{newSubError}</div>}
+            <form onSubmit={handleCreateSubscription} className="space-y-3 text-xs">
+              <div>
+                <label className="block font-semibold text-slate-700 mb-1">Customer</label>
+                <select required value={newSubForm.customer_id} onChange={(e) => setNewSubForm({ ...newSubForm, customer_id: e.target.value })} className="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white">
+                  <option value="">-- Select Customer --</option>
+                  {customers.map((c) => <option key={c.id} value={c.id}>{c.name} ({c.email})</option>)}
+                </select>
+              </div>
+              <div>
+                <label className="block font-semibold text-slate-700 mb-1">Plan</label>
+                <select required value={newSubForm.plan_id} onChange={(e) => setNewSubForm({ ...newSubForm, plan_id: e.target.value })} className="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white">
+                  <option value="">-- Select Plan --</option>
+                  {plans.filter(p => p.is_active).map((p) => <option key={p.id} value={p.id}>{p.name} (${parseFloat(p.price).toFixed(2)}/{p.billing_interval})</option>)}
+                </select>
+              </div>
+              <label className="flex items-center space-x-2 pt-1 cursor-pointer">
+                <input type="checkbox" checked={newSubForm.start_with_trial} onChange={(e) => setNewSubForm({ ...newSubForm, start_with_trial: e.target.checked })} />
+                <span className="text-slate-700 font-medium">Start with trial period (if plan has trial days)</span>
+              </label>
+              <div className="flex justify-end space-x-2 pt-2">
+                <button type="button" onClick={() => setIsCreateSubModalOpen(false)} className="px-4 py-2 text-slate-600 hover:bg-slate-100 rounded-xl font-semibold">Cancel</button>
+                <button type="submit" className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl font-semibold">Create Subscription</button>
+              </div>
+            </form>
           </div>
         </div>
       )}
