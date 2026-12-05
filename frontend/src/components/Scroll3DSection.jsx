@@ -6,19 +6,23 @@ gsap.registerPlugin(ScrollTrigger);
 
 /**
  * Scroll-driven 3D Section Wrapper powered by GSAP ScrollTrigger.
- * - Emerges forward from 3D depth on scroll-in (scale, rotateX, y, opacity).
- * - Recedes smoothly into 3D depth on scroll-out.
- * - Reports active section to navigation when centered in viewport.
- * - Respects prefers-reduced-motion accessibility preference.
+ * Uses two separate nested wrappers (enterRef + exitRef) so entrance and exit
+ * timelines never collide on the same DOM node:
+ * - Before entering viewport: opacity 0, scaled back in 3D depth.
+ * - Active in viewport: opacity 1, scale 1, rotateX 0.
+ * - Leaving top of viewport: fades completely to opacity 0 while receding in 3D.
+ * - Scrolling upwards reverses both scrubbed timelines smoothly.
  */
 export default function Scroll3DSection({ id, onActive, children, className = '' }) {
   const outerRef = useRef(null);
-  const innerRef = useRef(null);
+  const enterRef = useRef(null);
+  const exitRef = useRef(null);
 
   useEffect(() => {
     const outer = outerRef.current;
-    const inner = innerRef.current;
-    if (!outer || !inner) return;
+    const enterEl = enterRef.current;
+    const exitEl = exitRef.current;
+    if (!outer || !enterEl || !exitEl) return;
 
     const prefersReduced =
       typeof window !== 'undefined' &&
@@ -26,25 +30,25 @@ export default function Scroll3DSection({ id, onActive, children, className = ''
       window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
     const ctx = gsap.context(() => {
-      // Active section tracking via ScrollTrigger
+      // Active section tracking for Top Nav & Sticky Sidebar
       ScrollTrigger.create({
         trigger: outer,
-        start: 'top 42%',
-        end: 'bottom 42%',
+        start: 'top 45%',
+        end: 'bottom 45%',
         onEnter: () => onActive && onActive(id),
         onEnterBack: () => onActive && onActive(id),
       });
 
       if (prefersReduced) return;
 
-      // Scroll-driven 3D entrance (emerge from depth)
+      // 1. Entrance timeline (emerge forward from 3D depth)
       gsap.fromTo(
-        inner,
+        enterEl,
         {
-          opacity: 0.35,
-          scale: 0.94,
-          rotateX: 5,
-          y: 36,
+          opacity: 0,
+          scale: 0.92,
+          rotateX: 7,
+          y: 42,
           transformPerspective: 1400,
           transformOrigin: 'center top',
         },
@@ -56,41 +60,65 @@ export default function Scroll3DSection({ id, onActive, children, className = ''
           ease: 'none',
           scrollTrigger: {
             trigger: outer,
-            start: 'top 92%',
-            end: 'top 32%',
-            scrub: 0.55,
+            start: 'top 95%',
+            end: 'top 38%',
+            scrub: 0.4,
+            invalidateOnRefresh: true,
           },
         }
       );
 
-      // Scroll-driven 3D exit (recede backward into depth)
-      gsap.to(inner, {
-        opacity: 0.55,
-        scale: 0.96,
-        rotateX: -3.5,
-        transformOrigin: 'center bottom',
-        ease: 'none',
-        scrollTrigger: {
-          trigger: outer,
-          start: 'bottom 45%',
-          end: 'bottom 5%',
-          scrub: 0.55,
+      // 2. Exit timeline (recede backward and fade out completely)
+      gsap.fromTo(
+        exitEl,
+        {
+          opacity: 1,
+          scale: 1,
+          rotateX: 0,
+          y: 0,
+          transformPerspective: 1400,
+          transformOrigin: 'center bottom',
         },
-      });
+        {
+          opacity: 0,
+          scale: 0.92,
+          rotateX: -6,
+          y: -32,
+          ease: 'none',
+          scrollTrigger: {
+            trigger: outer,
+            start: 'bottom 42%',
+            end: 'bottom 6%',
+            scrub: 0.4,
+            invalidateOnRefresh: true,
+          },
+        }
+      );
     }, outerRef);
 
-    return () => ctx.revert();
+    // Keep ScrollTrigger positions accurate as dynamic tables/charts load
+    const ro = new ResizeObserver(() => {
+      ScrollTrigger.refresh();
+    });
+    ro.observe(outer);
+
+    return () => {
+      ro.disconnect();
+      ctx.revert();
+    };
   }, [id, onActive]);
 
   return (
     <section
       id={`section-${id}`}
       ref={outerRef}
-      className={`scroll-mt-20 py-10 sm:py-14 border-b border-white/[0.06] last:border-b-0 ${className}`}
+      className={`scroll-mt-20 min-h-[82vh] py-10 sm:py-14 overflow-hidden border-b border-white/[0.06] last:border-b-0 ${className}`}
       style={{ perspective: '1400px' }}
     >
-      <div ref={innerRef} style={{ transformStyle: 'preserve-3d', willChange: 'transform, opacity' }}>
-        {children}
+      <div ref={enterRef} style={{ transformStyle: 'preserve-3d', willChange: 'transform, opacity' }}>
+        <div ref={exitRef} style={{ transformStyle: 'preserve-3d', willChange: 'transform, opacity' }}>
+          {children}
+        </div>
       </div>
     </section>
   );
