@@ -8,7 +8,7 @@ import * as THREE from 'three';
  * - Dynamic undulating 3D particle wave field
  * - Mouse-following camera parallax + scroll-based depth
  */
-export default function BillFlow3DScene() {
+export default function BillFlow3DScene({ subtle = false }) {
   const mountRef = useRef(null);
 
   useEffect(() => {
@@ -171,6 +171,7 @@ export default function BillFlow3DScene() {
     // ─── Mouse & Scroll Parallax State ───
     const mouse = { x: 0, y: 0 };
     let scrollY = window.scrollY || 0;
+    let scrollRatio = 0;
 
     const onMouseMove = (e) => {
       mouse.x = (e.clientX / window.innerWidth - 0.5) * 2;
@@ -178,6 +179,11 @@ export default function BillFlow3DScene() {
     };
     const onScroll = () => {
       scrollY = window.scrollY || 0;
+      const maxScroll = Math.max(
+        1,
+        document.documentElement.scrollHeight - document.documentElement.clientHeight
+      );
+      scrollRatio = Math.min(1, Math.max(0, scrollY / maxScroll));
     };
     const onResize = () => {
       const w = window.innerWidth;
@@ -199,20 +205,21 @@ export default function BillFlow3DScene() {
       frameId = requestAnimationFrame(animate);
       const t = clock.getElapsedTime();
 
-      // Rotate central 3D core & rings
-      coreMesh.rotation.x = t * 0.22;
-      coreMesh.rotation.y = t * 0.34;
-      wireMesh.rotation.x = -t * 0.16;
-      wireMesh.rotation.y = t * 0.28;
-      torus1.rotation.z = t * 0.3;
-      torus2.rotation.x = t * 0.25;
-      coreGroup.position.y = 1.4 + Math.sin(t * 0.8) * 0.35;
+      // Rotate central 3D core & rings (time + scroll-driven angle)
+      const scrollSpin = scrollRatio * Math.PI * 2.2;
+      coreMesh.rotation.x = t * 0.16 + scrollSpin * 0.35;
+      coreMesh.rotation.y = t * 0.24 + scrollSpin;
+      wireMesh.rotation.x = -t * 0.12 - scrollSpin * 0.25;
+      wireMesh.rotation.y = t * 0.2 + scrollSpin * 0.8;
+      torus1.rotation.z = t * 0.22 + scrollSpin * 0.5;
+      torus2.rotation.x = t * 0.18 + scrollSpin * 0.4;
+      coreGroup.position.y = 1.4 - scrollRatio * 2.6 + Math.sin(t * 0.7) * 0.28;
 
-      // Drift glossy 3D spheres
+      // Drift glossy 3D spheres with scroll-driven parallax depth
       for (const s of spheres) {
-        s.mesh.position.y = s.basePos[1] + Math.sin(t * s.speed + s.offset) * 0.65;
-        s.mesh.position.x = s.basePos[0] + Math.cos(t * s.speed * 0.7 + s.offset) * 0.35;
-        s.mesh.rotation.y = t * 0.2;
+        s.mesh.position.y = s.basePos[1] + Math.sin(t * s.speed + s.offset) * 0.5 + (scrollRatio - 0.5) * (s.speed * 3.0);
+        s.mesh.position.x = s.basePos[0] + Math.cos(t * s.speed * 0.7 + s.offset) * 0.3;
+        s.mesh.rotation.y = t * 0.2 + scrollSpin * 0.4;
       }
 
       // Animate particle wave
@@ -230,9 +237,9 @@ export default function BillFlow3DScene() {
       posAttr.needsUpdate = true;
 
       // Smooth mouse + scroll camera parallax
-      const targetCamX = mouse.x * 1.35;
-      const targetCamY = 1.2 + mouse.y * 0.85 - Math.min(scrollY * 0.0025, 2.5);
-      const targetCamZ = 16 - Math.min(scrollY * 0.004, 3.0);
+      const targetCamX = mouse.x * 1.15 + Math.sin(scrollRatio * Math.PI) * 1.2;
+      const targetCamY = 1.2 + mouse.y * 0.75 - scrollRatio * 2.2;
+      const targetCamZ = 16 - scrollRatio * 3.5;
 
       camera.position.x += (targetCamX - camera.position.x) * 0.045;
       camera.position.y += (targetCamY - camera.position.y) * 0.045;
@@ -263,7 +270,9 @@ export default function BillFlow3DScene() {
   return (
     <div
       ref={mountRef}
-      className="fixed inset-0 pointer-events-none z-0 opacity-90"
+      className={`fixed inset-0 pointer-events-none z-0 transition-opacity duration-500 ${
+        subtle ? 'opacity-45' : 'opacity-90'
+      }`}
       aria-hidden="true"
     />
   );

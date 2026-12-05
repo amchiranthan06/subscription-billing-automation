@@ -11,6 +11,8 @@ import {
 } from 'lucide-react';
 import { KpiCard, StatusBadge, SectionHeader, SurfaceCard } from './components/SaaSPrimitives';
 import BillFlow3DScene from './components/BillFlow3DScene';
+import Scroll3DSection from './components/Scroll3DSection';
+import ScrollProgressBar from './components/ScrollProgressBar';
 
 const API_BASE_URL = 'http://127.0.0.1:8000/api/v1';
 const PLAN_BAR_COLORS = ['#8B5CF6', '#14B8A6', '#A855F7', '#2DD4BF', '#6366F1', '#06B6D4'];
@@ -124,33 +126,41 @@ export default function App() {
     }
   }, []);
 
-  // Fetch data when authenticated
+  // Load all continuous-scroll sections when authenticated
   useEffect(() => {
     if (user) {
-      if (navSection === 'invoices') {
-        fetchInvoices();
-      } else if (navSection === 'subscriptions') {
-        fetchSubscriptionsAndPlans();
-        fetchCustomers();
-      } else if (navSection === 'payments') {
-        fetchPayments();
-        fetchInvoices();
-      } else if (navSection === 'dunning') {
-        fetchDunningQueue();
-      } else if (navSection === 'dashboard') {
-        fetchDashboard();
-      } else if (navSection === 'plans') {
-        fetchSubscriptionsAndPlans();
-      } else if (navSection === 'customers') {
-        fetchCustomers();
-      } else if (navSection === 'audit') {
-        fetchAuditLogs();
-      } else if (navSection === 'refunds') {
-        fetchRefunds();
-        fetchInvoices();
-      }
+      fetchDashboard();
+      fetchSubscriptionsAndPlans();
+      fetchCustomers();
+      fetchInvoices();
+      fetchPayments();
+      fetchDunningQueue();
+      fetchRefunds();
+      fetchAuditLogs();
     }
-  }, [user, navSection, searchFilter, statusFilter, startDateFilter, endDateFilter, payStatusFilter, auditEntityFilter]);
+  }, [user]);
+
+  // Reactive filter updates
+  useEffect(() => {
+    if (user) fetchInvoices();
+  }, [searchFilter, statusFilter, startDateFilter, endDateFilter]);
+
+  useEffect(() => {
+    if (user) fetchPayments();
+  }, [payStatusFilter]);
+
+  useEffect(() => {
+    if (user) fetchAuditLogs();
+  }, [auditEntityFilter]);
+
+  const scrollToSection = (id) => {
+    setNavSection(id);
+    setMobileNavOpen(false);
+    const el = document.getElementById(`section-${id}`);
+    if (el) {
+      el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  };
 
   const fetchUserProfile = async (token) => {
     try {
@@ -738,16 +748,10 @@ export default function App() {
   };
 
   return (
-    <div className="min-h-screen bg-[#06060C] flex flex-col font-sans text-slate-100 relative overflow-x-hidden">
-      {/* 3D WebGL Scene on Login Page; Subtle Static Ambient Glow inside Authenticated Dashboard */}
-      {!user ? (
-        <BillFlow3DScene />
-      ) : (
-        <div className="pointer-events-none fixed inset-0 overflow-hidden z-0" aria-hidden="true">
-          <div className="absolute -top-40 -left-24 w-[28rem] h-[28rem] rounded-full bg-violet-700/15 blur-[130px]" />
-          <div className="absolute top-1/4 -right-32 w-96 h-96 rounded-full bg-cyan-600/10 blur-[130px]" />
-        </div>
-      )}
+    <div className="min-h-screen bg-[#06060C] flex flex-col font-sans text-slate-100 relative overflow-x-clip">
+      {/* Scroll-driven Three.js WebGL 3D Environment */}
+      <BillFlow3DScene subtle={Boolean(user)} />
+      {user && <ScrollProgressBar />}
 
       {/* 1. MODERN HORIZONTAL TOP NAVBAR */}
       <header className="bg-[#0B0B15]/80 backdrop-blur-xl border-b border-white/[0.08] px-4 sm:px-6 h-16 flex items-center justify-between sticky top-0 z-30">
@@ -784,14 +788,11 @@ export default function App() {
               { id: 'payments', label: 'Payments' },
               { id: 'plans', label: 'Plans' },
               { id: 'refunds', label: 'Refunds' },
-              { id: 'audit', label: 'Analytics' },
+              { id: 'analytics', label: 'Analytics' },
             ].map((tab) => (
               <button
                 key={tab.id}
-                onClick={() => {
-                  setNavSection(tab.id);
-                  if (tab.id === 'dashboard') fetchDashboard();
-                }}
+                onClick={() => scrollToSection(tab.id)}
                 className={`h-full px-3.5 text-xs font-semibold border-b-2 transition-all ${
                   navSection === tab.id
                     ? 'border-teal-400 text-white'
@@ -826,11 +827,11 @@ export default function App() {
       {/* 2. BODY CONTENT */}
       {user ? (
         <div className="flex flex-1 relative z-10">
-          {/* SLEEK LEFT SIDEBAR */}
+          {/* SLEEK STICKY LEFT SIDEBAR */}
           <aside
             className={`${
               mobileNavOpen ? 'fixed inset-y-0 left-0 top-16 z-20 flex' : 'hidden'
-            } lg:flex w-60 bg-[#0B0B15]/75 backdrop-blur-xl border-r border-white/[0.08] p-4 flex-col justify-between flex-shrink-0`}
+            } lg:flex lg:sticky lg:top-16 lg:h-[calc(100vh-4rem)] lg:overflow-y-auto w-60 bg-[#0B0B15]/80 backdrop-blur-xl border-r border-white/[0.08] p-4 flex-col justify-between flex-shrink-0`}
           >
             <div className="space-y-1">
               <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500 px-3 py-2">
@@ -838,7 +839,7 @@ export default function App() {
               </div>
 
               {[
-                { id: 'dashboard', label: 'Overview', Icon: LayoutDashboard, onClick: () => { setNavSection('dashboard'); fetchDashboard(); setMobileNavOpen(false); } },
+                { id: 'dashboard', label: 'Overview', Icon: LayoutDashboard },
                 { id: 'subscriptions', label: 'Subscriptions', Icon: Repeat },
                 { id: 'invoices', label: 'Invoices', Icon: FileText },
                 { id: 'payments', label: 'Payments', Icon: CreditCard },
@@ -846,13 +847,14 @@ export default function App() {
                 { id: 'plans', label: 'Plans', Icon: Package },
                 { id: 'customers', label: 'Customers', Icon: Users },
                 { id: 'refunds', label: 'Refunds', Icon: RotateCcw },
+                { id: 'analytics', label: 'Analytics', Icon: TrendingUp },
                 { id: 'audit', label: 'Audit Logs', Icon: ShieldCheck },
                 { id: 'profile', label: 'Profile', Icon: UserIcon },
-              ].map(({ id, label, Icon, onClick }) => (
+              ].map(({ id, label, Icon }) => (
                 <button
                   key={id}
-                  onClick={onClick || (() => { setNavSection(id); setMobileNavOpen(false); })}
-                  className={`w-full flex items-center space-x-3 px-3 py-2.5 rounded-xl text-sm transition-all text-left ${
+                  onClick={() => scrollToSection(id)}
+                  className={`w-full flex items-center space-x-3 px-3 py-2 rounded-xl text-sm transition-all text-left ${
                     navSection === id
                       ? 'bg-gradient-to-r from-violet-600/25 to-teal-500/10 text-white font-semibold border border-violet-500/30 shadow-sm shadow-violet-950/40'
                       : 'text-slate-400 font-medium hover:text-slate-100 hover:bg-white/[0.05] border border-transparent'
@@ -872,17 +874,9 @@ export default function App() {
             </div>
           </aside>
 
-          {/* MAIN WORKSPACE */}
-          <main className="flex-1 p-5 sm:p-6 lg:p-8 max-w-7xl mx-auto w-full overflow-y-auto">
-            <AnimatePresence mode="wait">
-              <motion.div
-                key={navSection}
-                initial={{ opacity: 0, y: 12 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -8 }}
-                transition={{ duration: 0.24, ease: [0.16, 1, 0.3, 1] }}
-              >
-            {navSection === 'dashboard' ? (
+          {/* CONTINUOUS 3D SCROLLING WORKSPACE */}
+          <main className="flex-1 px-5 sm:px-6 lg:px-10 max-w-7xl mx-auto w-full">
+            <Scroll3DSection id="dashboard" onActive={setNavSection}>
               /* OVERVIEW DASHBOARD */
               <div className="space-y-6">
                 <SectionHeader
@@ -1031,7 +1025,7 @@ export default function App() {
                         </div>
 
                         <button
-                          onClick={() => setNavSection('dunning')}
+                          onClick={() => scrollToSection('dunning')}
                           className="mt-4 w-full py-2 text-xs font-semibold text-teal-300 hover:bg-teal-500/10 rounded-xl transition border border-teal-400/20"
                         >
                           Open Dunning &amp; Retries →
@@ -1047,7 +1041,7 @@ export default function App() {
                           <p className="text-xs text-slate-400">Latest billing cycle invoices across active subscriptions</p>
                         </div>
                         <button
-                          onClick={() => setNavSection('invoices')}
+                          onClick={() => scrollToSection('invoices')}
                           className="text-xs font-semibold text-teal-300 hover:text-teal-200 transition"
                         >
                           View all →
@@ -1099,88 +1093,15 @@ export default function App() {
                       </div>
                     </SurfaceCard>
 
-                    {/* Subscription Status Distribution + Regional Tax Summary */}
-                    <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-                      {dashMetrics && (
-                        <SurfaceCard className="p-5 sm:p-6 space-y-4">
-                          <h3 className="text-sm font-bold text-white">Subscription Lifecycle Breakdown</h3>
-                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 items-center">
-                            <div className="h-44">
-                              <ResponsiveContainer width="100%" height="100%">
-                                <PieChart>
-                                  <Pie
-                                    data={dashMetrics.status_breakdown.filter((s) => s.count > 0)}
-                                    dataKey="count"
-                                    nameKey="status"
-                                    cx="50%"
-                                    cy="50%"
-                                    innerRadius={40}
-                                    outerRadius={68}
-                                    paddingAngle={3}
-                                    animationDuration={800}
-                                  >
-                                    {dashMetrics.status_breakdown.filter((s) => s.count > 0).map((entry, idx) => (
-                                      <Cell key={idx} fill={entry.color} />
-                                    ))}
-                                  </Pie>
-                                  <Tooltip contentStyle={{ backgroundColor: '#121122', borderRadius: '12px', border: '1px solid rgba(255,255,255,0.12)', fontSize: '12px', color: '#F8FAFC' }} />
-                                </PieChart>
-                              </ResponsiveContainer>
-                            </div>
-                            <div className="space-y-2.5">
-                              {dashMetrics.status_breakdown.map((item) => (
-                                <div key={item.status} className="flex items-center space-x-2 text-xs">
-                                  <span className="w-2.5 h-2.5 rounded-full flex-shrink-0" style={{ backgroundColor: item.color }}></span>
-                                  <span className="flex-1 text-slate-300 font-medium">{item.status}</span>
-                                  <span className="font-mono font-bold text-white">{item.count}</span>
-                                  <span className="font-mono text-slate-400 w-10 text-right">{item.percent}%</span>
-                                </div>
-                              ))}
-                            </div>
-                          </div>
-                        </SurfaceCard>
-                      )}
-
-                      {taxSummary && (
-                        <SurfaceCard className="overflow-hidden">
-                          <div className="px-5 py-4 border-b border-white/[0.08] flex items-center justify-between">
-                            <h3 className="text-sm font-bold text-white">Regional Tax Summary</h3>
-                            <span className="text-xs font-mono font-bold text-teal-300">
-                              ${parseFloat(taxSummary.total_tax_collected || 0).toFixed(2)} collected
-                            </span>
-                          </div>
-                          <div className="overflow-x-auto">
-                            <table className="w-full text-left text-xs">
-                              <thead className="bg-white/[0.03] text-slate-400 font-semibold uppercase tracking-wider border-b border-white/[0.08]">
-                                <tr>
-                                  <th className="px-4 py-2.5">Country</th>
-                                  <th className="px-4 py-2.5">Rule</th>
-                                  <th className="px-4 py-2.5">Invoices</th>
-                                  <th className="px-4 py-2.5 text-right">Tax</th>
-                                </tr>
-                              </thead>
-                              <tbody className="divide-y divide-white/[0.06] text-slate-300">
-                                {taxSummary.by_country.map((row) => (
-                                  <tr key={row.country} className="hover:bg-white/[0.03]">
-                                    <td className="px-4 py-2.5 font-bold text-white">{row.country}</td>
-                                    <td className="px-4 py-2.5 text-slate-400">{row.tax_label}</td>
-                                    <td className="px-4 py-2.5 font-mono">{row.invoice_count}</td>
-                                    <td className="px-4 py-2.5 text-right font-mono font-bold text-teal-300">${parseFloat(row.tax_amount).toFixed(2)}</td>
-                                  </tr>
-                                ))}
-                              </tbody>
-                            </table>
-                          </div>
-                        </SurfaceCard>
-                      )}
-                    </div>
                   </>
                 ) : (
                   <SurfaceCard className="p-10 text-center text-slate-400 text-sm">Click Refresh to load dashboard data.</SurfaceCard>
                 )}
               </div>
-            ) : navSection === 'subscriptions' ? (
-              /* SUBSCRIPTIONS & PRORATION SECTION (Task 2 + M1 Lifecycle) */
+            </Scroll3DSection>
+
+            <Scroll3DSection id="subscriptions" onActive={setNavSection}>
+              {/* SUBSCRIPTIONS & PRORATION SECTION (Task 2 + M1 Lifecycle) */}
               <div className="space-y-6">
                 <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
                   <div>
@@ -1403,8 +1324,10 @@ export default function App() {
                   </div>
                 )}
               </div>
-            ) : navSection === 'invoices' ? (
-              /* INVOICES SECTION (Task 1) */
+            </Scroll3DSection>
+
+            <Scroll3DSection id="invoices" onActive={setNavSection}>
+              {/* INVOICES SECTION (Task 1) */}
               <div className="space-y-6">
                 <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
                   <div>
@@ -1530,7 +1453,7 @@ export default function App() {
                                   </a>
                                   {(inv.status || '').toLowerCase() === 'unpaid' && (
                                     <button
-                                      onClick={() => { openProcessPaymentModal(inv); setNavSection('payments'); }}
+                                      onClick={() => { openProcessPaymentModal(inv); scrollToSection('payments'); }}
                                       className="px-2.5 py-1 bg-teal-500/15 hover:bg-emerald-100 text-teal-300 rounded-lg text-xs font-semibold transition"
                                     >
                                       💳 Pay
@@ -1546,8 +1469,10 @@ export default function App() {
                   </div>
                 </div>
               </div>
-            ) : navSection === 'payments' ? (
-              /* PAYMENTS & WEBHOOKS SECTION (Task 3) */
+            </Scroll3DSection>
+
+            <Scroll3DSection id="payments" onActive={setNavSection}>
+              {/* PAYMENTS & WEBHOOKS SECTION (Task 3) */}
               <div className="space-y-6">
                 <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
                   <div>
@@ -1688,8 +1613,10 @@ export default function App() {
                   </div>
                 </div>
               </div>
-            ) : navSection === 'dunning' ? (
-              /* DUNNING & RETRIES SECTION (Task 4) */
+            </Scroll3DSection>
+
+            <Scroll3DSection id="dunning" onActive={setNavSection}>
+              {/* DUNNING & RETRIES SECTION (Task 4) */}
               <div className="space-y-6">
                 <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
                   <div>
@@ -1799,8 +1726,10 @@ export default function App() {
                   </div>
                 </div>
               </div>
-            ) : navSection === 'plans' ? (
-              /* PLANS MANAGEMENT SECTION */
+            </Scroll3DSection>
+
+            <Scroll3DSection id="plans" onActive={setNavSection}>
+              {/* PLANS MANAGEMENT SECTION */}
               <div className="space-y-6">
                 <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
                   <div>
@@ -1846,8 +1775,10 @@ export default function App() {
                   ))}
                 </div>
               </div>
-            ) : navSection === 'customers' ? (
-              /* CUSTOMERS MANAGEMENT SECTION */
+            </Scroll3DSection>
+
+            <Scroll3DSection id="customers" onActive={setNavSection}>
+              {/* CUSTOMERS MANAGEMENT SECTION */}
               <div className="space-y-6">
                 <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
                   <div>
@@ -1898,8 +1829,10 @@ export default function App() {
                   </div>
                 </div>
               </div>
-            ) : navSection === 'audit' ? (
-              /* AUDIT LOGS SECTION */
+            </Scroll3DSection>
+
+            <Scroll3DSection id="audit" onActive={setNavSection}>
+              {/* AUDIT LOGS SECTION */}
               <div className="space-y-6">
                 <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
                   <div>
@@ -1954,8 +1887,10 @@ export default function App() {
                   </div>
                 </div>
               </div>
-            ) : navSection === 'refunds' ? (
-              /* REFUNDS SECTION */
+            </Scroll3DSection>
+
+            <Scroll3DSection id="refunds" onActive={setNavSection}>
+              {/* REFUNDS SECTION */}
               <div className="space-y-6">
                 <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
                   <div>
@@ -2015,8 +1950,94 @@ export default function App() {
                   </div>
                 </div>
               </div>
-            ) : (
-              /* PROFILE SECTION */
+            </Scroll3DSection>
+
+            <Scroll3DSection id="analytics" onActive={setNavSection}>
+              {/* ANALYTICS SECTION (Lifecycle + Regional Tax) */}
+              <div className="space-y-6">
+                <SectionHeader
+                  title="Analytics & Regional Tax"
+                  description="Subscription lifecycle distribution, churn rate, trial conversion, and tax collected by country."
+                />
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+                  {dashMetrics && (
+                    <SurfaceCard className="p-5 sm:p-6 space-y-4">
+                      <h3 className="text-sm font-bold text-white">Subscription Lifecycle Breakdown</h3>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 items-center">
+                        <div className="h-44">
+                          <ResponsiveContainer width="100%" height="100%">
+                            <PieChart>
+                              <Pie
+                                data={dashMetrics.status_breakdown.filter((s) => s.count > 0)}
+                                dataKey="count"
+                                nameKey="status"
+                                cx="50%"
+                                cy="50%"
+                                innerRadius={40}
+                                outerRadius={68}
+                                paddingAngle={3}
+                                animationDuration={800}
+                              >
+                                {dashMetrics.status_breakdown.filter((s) => s.count > 0).map((entry, idx) => (
+                                  <Cell key={idx} fill={entry.color} />
+                                ))}
+                              </Pie>
+                              <Tooltip contentStyle={{ backgroundColor: '#121122', borderRadius: '12px', border: '1px solid rgba(255,255,255,0.12)', fontSize: '12px', color: '#F8FAFC' }} />
+                            </PieChart>
+                          </ResponsiveContainer>
+                        </div>
+                        <div className="space-y-2.5">
+                          {dashMetrics.status_breakdown.map((item) => (
+                            <div key={item.status} className="flex items-center space-x-2 text-xs">
+                              <span className="w-2.5 h-2.5 rounded-full flex-shrink-0" style={{ backgroundColor: item.color }}></span>
+                              <span className="flex-1 text-slate-300 font-medium">{item.status}</span>
+                              <span className="font-mono font-bold text-white">{item.count}</span>
+                              <span className="font-mono text-slate-400 w-10 text-right">{item.percent}%</span>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    </SurfaceCard>
+                  )}
+
+                  {taxSummary && (
+                    <SurfaceCard className="overflow-hidden">
+                      <div className="px-5 py-4 border-b border-white/[0.08] flex items-center justify-between">
+                        <h3 className="text-sm font-bold text-white">Regional Tax Summary</h3>
+                        <span className="text-xs font-mono font-bold text-teal-300">
+                          ${parseFloat(taxSummary.total_tax_collected || 0).toFixed(2)} collected
+                        </span>
+                      </div>
+                      <div className="overflow-x-auto">
+                        <table className="w-full text-left text-xs">
+                          <thead className="bg-white/[0.03] text-slate-400 font-semibold uppercase tracking-wider border-b border-white/[0.08]">
+                            <tr>
+                              <th className="px-4 py-2.5">Country</th>
+                              <th className="px-4 py-2.5">Rule</th>
+                              <th className="px-4 py-2.5">Invoices</th>
+                              <th className="px-4 py-2.5 text-right">Tax</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-white/[0.06] text-slate-300">
+                            {taxSummary.by_country.map((row) => (
+                              <tr key={row.country} className="hover:bg-white/[0.03]">
+                                <td className="px-4 py-2.5 font-bold text-white">{row.country}</td>
+                                <td className="px-4 py-2.5 text-slate-400">{row.tax_label}</td>
+                                <td className="px-4 py-2.5 font-mono">{row.invoice_count}</td>
+                                <td className="px-4 py-2.5 text-right font-mono font-bold text-teal-300">${parseFloat(row.tax_amount).toFixed(2)}</td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    </SurfaceCard>
+                  )}
+                </div>
+              </div>
+            </Scroll3DSection>
+
+            <Scroll3DSection id="profile" onActive={setNavSection}>
+              {/* PROFILE SECTION */}
               <div className="max-w-2xl mx-auto space-y-6">
                 <div className="bg-[#11101E]/85 backdrop-blur-xl p-8 rounded-2xl border border-white/[0.08] shadow-sm">
                   <div className="w-14 h-14 bg-emerald-100 text-teal-300 rounded-full flex items-center justify-center mx-auto mb-4 font-bold text-xl">
@@ -2047,9 +2068,7 @@ export default function App() {
                   </div>
                 </div>
               </div>
-            )}
-              </motion.div>
-            </AnimatePresence>
+            </Scroll3DSection>
           </main>
         </div>
       ) : (
