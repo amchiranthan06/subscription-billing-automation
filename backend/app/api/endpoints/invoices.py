@@ -15,6 +15,7 @@ from app.services.invoice import (
     generate_invoice_for_subscription,
     generate_invoice_pdf
 )
+from app.services.tax import get_tax_summary_report
 
 router = APIRouter(prefix="/invoices", tags=["Invoices (Milestone 2 - Task 1)"])
 
@@ -67,7 +68,7 @@ def generate_invoice(
             db=db,
             subscription_id=payload.subscription_id,
             billing_cycle_id=payload.billing_cycle_id,
-            tax_rate=payload.tax_rate or Decimal("0.10")
+            tax_rate=payload.tax_rate
         )
         return _format_invoice_response(invoice)
     except ValueError as e:
@@ -136,6 +137,14 @@ def list_invoices(
 
     invoices = query.order_by(Invoice.created_at.desc()).all()
     return [_format_invoice_response(inv) for inv in invoices]
+
+
+@router.get("/tax-summary")
+def tax_summary_report(db: Session = Depends(get_db)):
+    """
+    Generate a regional tax summary report grouped by customer country.
+    """
+    return get_tax_summary_report(db)
 
 
 @router.get("/{invoice_id}", response_model=InvoiceResponse)

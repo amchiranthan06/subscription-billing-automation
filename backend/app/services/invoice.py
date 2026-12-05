@@ -9,6 +9,7 @@ from sqlalchemy import func
 from app.models.models import Invoice, InvoiceLineItem, Subscription, Customer, Plan, BillingCycle
 from app.models.enums import InvoiceStatus, LineItemType, SubscriptionStatus
 from app.services.audit import create_audit_log
+from app.services.tax import get_tax_rate_for_country
 
 # ReportLab imports for PDF generation
 from reportlab.lib.pagesizes import letter
@@ -204,7 +205,7 @@ def generate_invoice_for_subscription(
     db: Session,
     subscription_id: str,
     billing_cycle_id: Optional[str] = None,
-    tax_rate: Decimal = Decimal("0.10"),
+    tax_rate: Optional[Decimal] = None,
     due_days: int = 14
 ) -> Invoice:
     """
@@ -250,9 +251,12 @@ def generate_invoice_for_subscription(
             .first()
         )
 
+    # Resolve regional tax rate by customer country if not explicitly provided
+    resolved_tax_rate = tax_rate if tax_rate is not None else get_tax_rate_for_country(customer.country)
+
     # Calculate financial amounts
     base_fee = Decimal(str(plan.price))
-    subtotal, tax_amount, total_amount = calculate_invoice_financials(base_fee, tax_rate=tax_rate)
+    subtotal, tax_amount, total_amount = calculate_invoice_financials(base_fee, tax_rate=resolved_tax_rate)
 
     now = datetime.now(timezone.utc)
     due_date = now + timedelta(days=due_days)
@@ -286,7 +290,8 @@ def generate_invoice_for_subscription(
             "plan_id": plan.id,
             "plan_name": plan.name,
             "billing_interval": interval_label,
-            "tax_rate": float(tax_rate)
+            "tax_rate": float(resolved_tax_rate),
+            "country": customer.country or "US"
         }
     )
     db.add(line_item)

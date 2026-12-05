@@ -1,4 +1,8 @@
 import React, { useState, useEffect } from 'react';
+import {
+  BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer,
+  PieChart, Pie, Cell
+} from 'recharts';
 
 const API_BASE_URL = 'http://127.0.0.1:8000/api/v1';
 
@@ -93,6 +97,15 @@ export default function App() {
   const [auditLoading, setAuditLoading] = useState(false);
   const [auditEntityFilter, setAuditEntityFilter] = useState('');
 
+  // Tax Summary & Refunds States
+  const [taxSummary, setTaxSummary] = useState(null);
+  const [refunds, setRefunds] = useState([]);
+  const [refundLoading, setRefundLoading] = useState(false);
+  const [isRefundModalOpen, setIsRefundModalOpen] = useState(false);
+  const [refundForm, setRefundForm] = useState({ invoice_id: '', reason: 'Customer cancellation refund', prorate_unused: false, cancel_subscription: false });
+  const [refundError, setRefundError] = useState('');
+  const [refundMsg, setRefundMsg] = useState('');
+
   // Check for saved token on load
   useEffect(() => {
     const token = localStorage.getItem('billflow_token');
@@ -122,6 +135,9 @@ export default function App() {
         fetchCustomers();
       } else if (navSection === 'audit') {
         fetchAuditLogs();
+      } else if (navSection === 'refunds') {
+        fetchRefunds();
+        fetchInvoices();
       }
     }
   }, [user, navSection, searchFilter, statusFilter, startDateFilter, endDateFilter, payStatusFilter, auditEntityFilter]);
@@ -512,18 +528,53 @@ export default function App() {
   const fetchDashboard = async () => {
     try {
       setDashLoading(true);
-      const [sumRes, revRes, metRes] = await Promise.all([
+      const [sumRes, revRes, metRes, taxRes] = await Promise.all([
         fetch(`${API_BASE_URL}/dashboard/summary`),
         fetch(`${API_BASE_URL}/dashboard/revenue-by-plan`),
         fetch(`${API_BASE_URL}/dashboard/subscription-metrics`),
+        fetch(`${API_BASE_URL}/invoices/tax-summary`),
       ]);
       if (sumRes.ok) setDashSummary(await sumRes.json());
       if (revRes.ok) setDashRevByPlan(await revRes.json());
       if (metRes.ok) setDashMetrics(await metRes.json());
+      if (taxRes.ok) setTaxSummary(await taxRes.json());
     } catch (err) {
       console.error('Dashboard fetch failed:', err);
     } finally {
       setDashLoading(false);
+    }
+  };
+
+  const fetchRefunds = async () => {
+    try {
+      setRefundLoading(true);
+      const res = await fetch(`${API_BASE_URL}/refunds`);
+      if (res.ok) setRefunds(await res.json());
+    } catch (err) {
+      console.error('Failed to fetch refunds:', err);
+    } finally {
+      setRefundLoading(false);
+    }
+  };
+
+  const handleIssueRefund = async (e) => {
+    e.preventDefault();
+    setRefundError('');
+    setRefundMsg('');
+    try {
+      const res = await fetch(`${API_BASE_URL}/refunds/process`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(refundForm)
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.detail || 'Refund failed');
+      setIsRefundModalOpen(false);
+      setRefundMsg(data.message);
+      fetchRefunds();
+      fetchInvoices();
+    } catch (err) {
+      setRefundError(err.message);
     }
   };
 
@@ -811,6 +862,18 @@ export default function App() {
             </button>
 
             <button
+              onClick={() => setNavSection('refunds')}
+              className={`w-full flex items-center space-x-3 px-3.5 py-2.5 rounded-xl text-sm font-semibold transition text-left ${
+                navSection === 'refunds'
+                  ? 'text-indigo-600 bg-indigo-50'
+                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
+              }`}
+            >
+              <span className="text-base">↩️</span>
+              <span>Refunds</span>
+            </button>
+
+            <button
               onClick={() => setNavSection('profile')}
               className={`w-full flex items-center space-x-3 px-3.5 py-2.5 rounded-xl text-sm font-semibold transition text-left ${
                 navSection === 'profile'
@@ -889,6 +952,86 @@ export default function App() {
                         </div>
                       ))}
                     </div>
+
+                    {/* Recharts Analytics Grid */}
+                    <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+                      <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-5">
+                        <h3 className="text-sm font-bold text-slate-800 mb-3">📊 Revenue by Plan (Recharts)</h3>
+                        <div className="h-56">
+                          <ResponsiveContainer width="100%" height="100%">
+                            <BarChart data={dashRevByPlan}>
+                              <XAxis dataKey="plan" tick={{ fontSize: 11 }} />
+                              <YAxis tick={{ fontSize: 11 }} />
+                              <Tooltip formatter={(val) => `$${parseFloat(val).toFixed(2)}`} />
+                              <Bar dataKey="revenue" fill="#6366F1" radius={[6, 6, 0, 0]} />
+                            </BarChart>
+                          </ResponsiveContainer>
+                        </div>
+                      </div>
+
+                      {dashMetrics && (
+                        <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-5">
+                          <h3 className="text-sm font-bold text-slate-800 mb-3">🍩 Subscription Status Distribution</h3>
+                          <div className="h-56">
+                            <ResponsiveContainer width="100%" height="100%">
+                              <PieChart>
+                                <Pie
+                                  data={dashMetrics.status_breakdown.filter((s) => s.count > 0)}
+                                  dataKey="count"
+                                  nameKey="status"
+                                  cx="50%"
+                                  cy="50%"
+                                  innerRadius={45}
+                                  outerRadius={80}
+                                  paddingAngle={3}
+                                >
+                                  {dashMetrics.status_breakdown.filter((s) => s.count > 0).map((entry, idx) => (
+                                    <Cell key={idx} fill={entry.color} />
+                                  ))}
+                                </Pie>
+                                <Tooltip />
+                              </PieChart>
+                            </ResponsiveContainer>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Regional Tax Summary Card */}
+                    {taxSummary && (
+                      <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+                        <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+                          <h3 className="text-sm font-bold text-slate-800">🏛️ Regional Tax Summary</h3>
+                          <span className="text-xs font-mono font-bold text-indigo-700">
+                            Total Tax Collected: ${parseFloat(taxSummary.total_tax_collected || 0).toFixed(2)}
+                          </span>
+                        </div>
+                        <div className="overflow-x-auto">
+                          <table className="w-full text-left text-xs">
+                            <thead className="bg-slate-50 text-slate-600 font-semibold uppercase tracking-wider border-b border-slate-200">
+                              <tr>
+                                <th className="px-5 py-3">Country</th>
+                                <th className="px-5 py-3">Tax Rule</th>
+                                <th className="px-5 py-3">Invoices</th>
+                                <th className="px-5 py-3">Subtotal</th>
+                                <th className="px-5 py-3">Tax</th>
+                              </tr>
+                            </thead>
+                            <tbody className="divide-y divide-slate-100 text-slate-700">
+                              {taxSummary.by_country.map((row) => (
+                                <tr key={row.country}>
+                                  <td className="px-5 py-3 font-bold">{row.country}</td>
+                                  <td className="px-5 py-3 text-slate-500">{row.tax_label}</td>
+                                  <td className="px-5 py-3 font-mono">{row.invoice_count}</td>
+                                  <td className="px-5 py-3 font-mono">${parseFloat(row.subtotal).toFixed(2)}</td>
+                                  <td className="px-5 py-3 font-mono font-bold text-indigo-700">${parseFloat(row.tax_amount).toFixed(2)}</td>
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </div>
+                      </div>
+                    )}
 
                     {/* Revenue by Plan Table */}
                     {dashRevByPlan.length > 0 && (
@@ -1755,6 +1898,67 @@ export default function App() {
                   </div>
                 </div>
               </div>
+            ) : navSection === 'refunds' ? (
+              /* REFUNDS SECTION */
+              <div className="space-y-6">
+                <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+                  <div>
+                    <h2 className="text-2xl font-bold text-slate-900">Refunds &amp; Credits</h2>
+                    <p className="text-xs sm:text-sm text-slate-500 mt-0.5">Process full or unused-period prorated refunds for paid invoices.</p>
+                  </div>
+                  <button
+                    onClick={() => {
+                      const paidInv = invoices.find((i) => (i.status || '').toLowerCase() === 'paid');
+                      setRefundError('');
+                      setRefundForm({ invoice_id: paidInv ? paidInv.id : '', reason: 'Customer cancellation refund', prorate_unused: false, cancel_subscription: false });
+                      setIsRefundModalOpen(true);
+                    }}
+                    className="inline-flex items-center space-x-2 px-4 py-2.5 bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold rounded-xl shadow-sm transition"
+                  >
+                    <span>↩️</span>
+                    <span>Issue Refund</span>
+                  </button>
+                </div>
+
+                {refundMsg && (
+                  <div className="p-3 bg-emerald-50 text-emerald-800 text-xs rounded-xl border border-emerald-200 font-medium">{refundMsg}</div>
+                )}
+
+                <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left text-xs">
+                      <thead className="bg-slate-50 text-slate-600 font-semibold uppercase tracking-wider border-b border-slate-200">
+                        <tr>
+                          <th className="px-4 py-3.5">Transaction ID</th>
+                          <th className="px-4 py-3.5">Invoice #</th>
+                          <th className="px-4 py-3.5">Customer</th>
+                          <th className="px-4 py-3.5">Amount</th>
+                          <th className="px-4 py-3.5">Status</th>
+                          <th className="px-4 py-3.5">Refunded At</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100 text-slate-700">
+                        {refundLoading ? (
+                          <tr><td colSpan="6" className="px-4 py-8 text-center text-slate-400">Loading refunds...</td></tr>
+                        ) : refunds.length === 0 ? (
+                          <tr><td colSpan="6" className="px-4 py-8 text-center text-slate-400">No refunds issued yet.</td></tr>
+                        ) : (
+                          refunds.map((r) => (
+                            <tr key={r.id} className="hover:bg-slate-50/70">
+                              <td className="px-4 py-3 font-mono font-bold text-slate-900">{r.payment_reference}</td>
+                              <td className="px-4 py-3 font-mono">{r.invoice_number || r.invoice_id}</td>
+                              <td className="px-4 py-3">{r.customer_name || '-'}</td>
+                              <td className="px-4 py-3 font-mono font-bold text-rose-700">${parseFloat(r.amount).toFixed(2)}</td>
+                              <td className="px-4 py-3"><span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase bg-amber-100 text-amber-700">{r.status}</span></td>
+                              <td className="px-4 py-3 text-slate-500">{r.refunded_at ? new Date(r.refunded_at).toLocaleString() : '-'}</td>
+                            </tr>
+                          ))
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              </div>
             ) : (
               /* PROFILE SECTION */
               <div className="max-w-2xl mx-auto space-y-6">
@@ -2360,6 +2564,46 @@ export default function App() {
               <div className="flex justify-end space-x-2 pt-2">
                 <button type="button" onClick={() => setIsCreateSubModalOpen(false)} className="px-4 py-2 text-slate-600 hover:bg-slate-100 rounded-xl font-semibold">Cancel</button>
                 <button type="submit" className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl font-semibold">Create Subscription</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* ISSUE REFUND MODAL */}
+      {isRefundModalOpen && (
+        <div className="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl border border-slate-200 space-y-4">
+            <div className="flex justify-between items-center border-b border-slate-100 pb-3">
+              <h3 className="font-bold text-slate-900 text-base">↩️ Issue Refund</h3>
+              <button onClick={() => setIsRefundModalOpen(false)} className="text-slate-400 hover:text-slate-600 text-lg">&times;</button>
+            </div>
+            {refundError && <div className="p-3 bg-rose-50 text-rose-700 text-xs rounded-xl border border-rose-200">{refundError}</div>}
+            <form onSubmit={handleIssueRefund} className="space-y-3 text-xs">
+              <div>
+                <label className="block font-semibold text-slate-700 mb-1">Paid Invoice</label>
+                <select required value={refundForm.invoice_id} onChange={(e) => setRefundForm({ ...refundForm, invoice_id: e.target.value })} className="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white">
+                  <option value="">-- Select Paid Invoice --</option>
+                  {invoices.filter((i) => (i.status || '').toLowerCase() === 'paid').map((i) => (
+                    <option key={i.id} value={i.id}>{i.invoice_number} — {i.customer_name} (${parseFloat(i.total_amount).toFixed(2)})</option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="block font-semibold text-slate-700 mb-1">Reason</label>
+                <input type="text" required value={refundForm.reason} onChange={(e) => setRefundForm({ ...refundForm, reason: e.target.value })} className="w-full px-3 py-2 rounded-xl border border-slate-300" />
+              </div>
+              <label className="flex items-center space-x-2 cursor-pointer">
+                <input type="checkbox" checked={refundForm.prorate_unused} onChange={(e) => setRefundForm({ ...refundForm, prorate_unused: e.target.checked })} />
+                <span className="text-slate-700">Prorate refund by unused days in cycle</span>
+              </label>
+              <label className="flex items-center space-x-2 cursor-pointer">
+                <input type="checkbox" checked={refundForm.cancel_subscription} onChange={(e) => setRefundForm({ ...refundForm, cancel_subscription: e.target.checked })} />
+                <span className="text-slate-700">Also cancel linked subscription</span>
+              </label>
+              <div className="flex justify-end space-x-2 pt-2">
+                <button type="button" onClick={() => setIsRefundModalOpen(false)} className="px-4 py-2 text-slate-600 hover:bg-slate-100 rounded-xl font-semibold">Cancel</button>
+                <button type="submit" className="px-4 py-2 bg-rose-600 hover:bg-rose-700 text-white rounded-xl font-semibold">Confirm Refund</button>
               </div>
             </form>
           </div>
