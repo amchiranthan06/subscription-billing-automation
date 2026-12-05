@@ -11,7 +11,6 @@ import {
 } from 'lucide-react';
 import { KpiCard, StatusBadge, SectionHeader, SurfaceCard } from './components/SaaSPrimitives';
 import BillFlow3DScene from './components/BillFlow3DScene';
-import Floating3DShowcase from './components/Floating3DShowcase';
 
 const API_BASE_URL = 'http://127.0.0.1:8000/api/v1';
 const PLAN_BAR_COLORS = ['#8B5CF6', '#14B8A6', '#A855F7', '#2DD4BF', '#6366F1', '#06B6D4'];
@@ -2054,23 +2053,22 @@ export default function App() {
           </main>
         </div>
       ) : (
-        /* UNAUTHENTICATED 3D HERO + SIGN IN / SIGN UP */
-        <main className="relative z-10 max-w-6xl mx-auto w-full my-auto py-12 px-4 sm:px-6 grid grid-cols-1 lg:grid-cols-12 gap-10 items-center">
+        /* UNAUTHENTICATED SIGN IN / SIGN UP */
+        <main className="relative z-10 max-w-md mx-auto w-full my-auto py-12 px-4">
           <motion.div
-            initial={{ opacity: 0, x: -20 }}
-            animate={{ opacity: 1, x: 0 }}
-            transition={{ duration: 0.5 }}
-            className="lg:col-span-5"
+            initial={{ opacity: 0, y: 16 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.45 }}
           >
-            <div className="mb-6">
+            <div className="mb-6 text-center">
               <span className="inline-flex items-center px-3 py-1 rounded-full text-[11px] font-semibold bg-violet-500/15 text-violet-300 border border-violet-400/25 mb-3">
                 ⚡ Automated Recurring Revenue Platform
               </span>
-              <h2 className="text-3xl sm:text-4xl font-extrabold bg-gradient-to-r from-white via-violet-100 to-cyan-300 bg-clip-text text-transparent tracking-tight leading-tight">
-                Next-Gen Subscription &amp; Billing Automation
+              <h2 className="text-2xl sm:text-3xl font-extrabold bg-gradient-to-r from-white via-violet-100 to-cyan-300 bg-clip-text text-transparent tracking-tight leading-tight">
+                BillFlow Billing System
               </h2>
-              <p className="text-xs sm:text-sm text-slate-400 mt-2">
-                Proration, regional tax, PDF invoicing, webhook payments, and automated dunning recovery.
+              <p className="text-xs text-slate-400 mt-1.5">
+                Sign in or create an account to manage subscriptions &amp; billing.
               </p>
             </div>
             <div className="bg-[#11101E]/85 backdrop-blur-2xl rounded-2xl shadow-2xl shadow-black/50 border border-white/[0.10] overflow-hidden">
@@ -2202,16 +2200,6 @@ export default function App() {
               )}
             </div>
           </div>
-          </motion.div>
-
-          {/* Right-side Floating 3D Dashboard Preview (Decorative Illustrative Preview) */}
-          <motion.div
-            initial={{ opacity: 0, x: 28, scale: 0.96 }}
-            animate={{ opacity: 1, x: 0, scale: 1 }}
-            transition={{ duration: 0.65, delay: 0.15, ease: [0.16, 1, 0.3, 1] }}
-            className="lg:col-span-7"
-          >
-            <Floating3DShowcase illustrative />
           </motion.div>
         </main>
       )}
