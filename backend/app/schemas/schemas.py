@@ -53,7 +53,7 @@ class CustomerUpdate(BaseModel):
 
 class CustomerResponse(CustomerBase):
     id: str
-    payment_method_id: Optional[str]
+    payment_method_id: Optional[str] = None
     created_at: datetime
     updated_at: Optional[datetime] = None
 
