@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { AnimatePresence, motion } from 'framer-motion';
 import {
   BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid,
   PieChart, Pie, Cell
@@ -9,6 +10,8 @@ import {
   DollarSign, TrendingUp, AlertTriangle, Menu, X, LogOut, Plus, Download, Eye
 } from 'lucide-react';
 import { KpiCard, StatusBadge, SectionHeader, SurfaceCard } from './components/SaaSPrimitives';
+import BillFlow3DScene from './components/BillFlow3DScene';
+import Floating3DShowcase from './components/Floating3DShowcase';
 
 const API_BASE_URL = 'http://127.0.0.1:8000/api/v1';
 const PLAN_BAR_COLORS = ['#8B5CF6', '#14B8A6', '#A855F7', '#2DD4BF', '#6366F1', '#06B6D4'];
@@ -736,13 +739,9 @@ export default function App() {
   };
 
   return (
-    <div className="min-h-screen bg-[#07070D] flex flex-col font-sans text-slate-100 relative overflow-x-hidden">
-      {/* Subtle 3D Ambient Floating Gradient Orbs */}
-      <div className="pointer-events-none fixed inset-0 overflow-hidden z-0">
-        <div className="absolute -top-32 -left-24 w-96 h-96 rounded-full bg-violet-600/20 blur-[120px] animate-float-slow" />
-        <div className="absolute top-1/3 -right-28 w-80 h-80 rounded-full bg-teal-500/15 blur-[110px] animate-float-slower" />
-        <div className="absolute -bottom-32 left-1/3 w-96 h-96 rounded-full bg-purple-700/15 blur-[130px] animate-float-slow" />
-      </div>
+    <div className="min-h-screen bg-[#06060C] flex flex-col font-sans text-slate-100 relative overflow-x-hidden">
+      {/* Real-time 60 FPS Three.js WebGL 3D Environment */}
+      <BillFlow3DScene />
 
       {/* 1. MODERN HORIZONTAL TOP NAVBAR */}
       <header className="bg-[#0B0B15]/80 backdrop-blur-xl border-b border-white/[0.08] px-4 sm:px-6 h-16 flex items-center justify-between sticky top-0 z-30">
@@ -868,7 +867,15 @@ export default function App() {
           </aside>
 
           {/* MAIN WORKSPACE */}
-          <main key={navSection} className="flex-1 p-5 sm:p-6 lg:p-8 max-w-7xl mx-auto w-full overflow-y-auto animate-fade-slide-up">
+          <main className="flex-1 p-5 sm:p-6 lg:p-8 max-w-7xl mx-auto w-full overflow-y-auto">
+            <AnimatePresence mode="wait">
+              <motion.div
+                key={navSection}
+                initial={{ opacity: 0, y: 12 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -8 }}
+                transition={{ duration: 0.24, ease: [0.16, 1, 0.3, 1] }}
+              >
             {navSection === 'dashboard' ? (
               /* OVERVIEW DASHBOARD */
               <div className="space-y-6">
@@ -891,9 +898,10 @@ export default function App() {
                   <SurfaceCard className="p-12 text-center text-slate-400 text-sm">Loading dashboard metrics...</SurfaceCard>
                 ) : dashSummary ? (
                   <>
-                    {/* 4 KPI Summary Cards with Animated Counters */}
+                    {/* 4 KPI Summary Cards with Animated Counters & 3D Tilt */}
                     <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
                       <KpiCard
+                        index={0}
                         title="Active Subscriptions"
                         rawNumber={dashSummary.active_subscriptions}
                         subtitle={`${dashSummary.trial_subscriptions} in trial · ${dashSummary.total_subscriptions} total`}
@@ -902,6 +910,7 @@ export default function App() {
                         iconColor="text-violet-300"
                       />
                       <KpiCard
+                        index={1}
                         title="Monthly Recurring Revenue"
                         rawNumber={parseFloat(dashSummary.mrr)}
                         prefix="$"
@@ -913,6 +922,7 @@ export default function App() {
                         accentText="text-teal-300"
                       />
                       <KpiCard
+                        index={2}
                         title="Total Revenue Billed"
                         rawNumber={parseFloat(taxSummary?.total_subtotal || 0)}
                         prefix="$"
@@ -923,6 +933,7 @@ export default function App() {
                         iconColor="text-purple-300"
                       />
                       <KpiCard
+                        index={3}
                         title="Failed Payments Queue"
                         rawNumber={dunningQueue.length}
                         subtitle={`${dashSummary.past_due_subscriptions} past-due subscriptions`}
@@ -932,6 +943,14 @@ export default function App() {
                         accentText={dunningQueue.length > 0 ? 'text-rose-400' : 'text-white'}
                       />
                     </div>
+
+                    {/* Interactive 3D Floating Telemetry Stage (Real Backend Data) */}
+                    <Floating3DShowcase
+                      compact
+                      mrr={dashSummary.mrr}
+                      activeSubs={dashSummary.active_subscriptions}
+                      invoiceCount={taxSummary?.total_invoices || invoices.length}
+                    />
 
                     {/* Revenue by Plan Chart (Left 2 cols) + Failed Payment Queue Panel (Right 1 col) */}
                     <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
@@ -2031,12 +2050,31 @@ export default function App() {
                 </div>
               </div>
             )}
+              </motion.div>
+            </AnimatePresence>
           </main>
         </div>
       ) : (
-        /* UNAUTHENTICATED SIGN IN / SIGN UP */
-        <main className="max-w-md mx-auto w-full my-auto py-12 px-4">
-          <div className="bg-[#11101E]/85 backdrop-blur-xl rounded-2xl shadow-sm border border-white/[0.08] overflow-hidden">
+        /* UNAUTHENTICATED 3D HERO + SIGN IN / SIGN UP */
+        <main className="relative z-10 max-w-6xl mx-auto w-full my-auto py-12 px-4 sm:px-6 grid grid-cols-1 lg:grid-cols-12 gap-10 items-center">
+          <motion.div
+            initial={{ opacity: 0, x: -20 }}
+            animate={{ opacity: 1, x: 0 }}
+            transition={{ duration: 0.5 }}
+            className="lg:col-span-5"
+          >
+            <div className="mb-6">
+              <span className="inline-flex items-center px-3 py-1 rounded-full text-[11px] font-semibold bg-violet-500/15 text-violet-300 border border-violet-400/25 mb-3">
+                ⚡ Automated Recurring Revenue Platform
+              </span>
+              <h2 className="text-3xl sm:text-4xl font-extrabold bg-gradient-to-r from-white via-violet-100 to-cyan-300 bg-clip-text text-transparent tracking-tight leading-tight">
+                Next-Gen Subscription &amp; Billing Automation
+              </h2>
+              <p className="text-xs sm:text-sm text-slate-400 mt-2">
+                Proration, regional tax, PDF invoicing, webhook payments, and automated dunning recovery.
+              </p>
+            </div>
+            <div className="bg-[#11101E]/85 backdrop-blur-2xl rounded-2xl shadow-2xl shadow-black/50 border border-white/[0.10] overflow-hidden">
             <div className="grid grid-cols-2 border-b border-white/[0.08] bg-white/[0.03]/50">
               <button
                 type="button"
@@ -2165,6 +2203,17 @@ export default function App() {
               )}
             </div>
           </div>
+          </motion.div>
+
+          {/* Right-side Floating 3D Browser/Dashboard Frame */}
+          <motion.div
+            initial={{ opacity: 0, x: 24 }}
+            animate={{ opacity: 1, x: 0 }}
+            transition={{ duration: 0.6, delay: 0.12 }}
+            className="lg:col-span-7 hidden lg:block"
+          >
+            <Floating3DShowcase mrr={294.00} activeSubs={8} invoiceCount={16} />
+          </motion.div>
         </main>
       )}
 
