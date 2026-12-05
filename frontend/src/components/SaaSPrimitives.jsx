@@ -41,8 +41,8 @@ export function AnimatedNumber({ value, prefix = '', suffix = '', decimals = 0 }
 }
 
 /**
- * Interactive 3D Tilt KPI Card with cursor-following perspective,
- * spotlight glare, animated counter, and Framer Motion entrance.
+ * Stable Glassmorphic KPI Card with subtle hover glow,
+ * animated counter, and smooth entrance transition.
  */
 export function KpiCard({
   title,
@@ -58,69 +58,35 @@ export function KpiCard({
   accentText = 'text-white',
   index = 0,
 }) {
-  const [tilt, setTilt] = useState({ rx: 0, ry: 0, gx: 50, gy: 50, active: false });
-
-  const handleMove = (e) => {
-    const rect = e.currentTarget.getBoundingClientRect();
-    const x = (e.clientX - rect.left) / rect.width;
-    const y = (e.clientY - rect.top) / rect.height;
-    setTilt({
-      rx: (0.5 - y) * 10,
-      ry: (x - 0.5) * 12,
-      gx: x * 100,
-      gy: y * 100,
-      active: true,
-    });
-  };
-
-  const handleLeave = () => setTilt({ rx: 0, ry: 0, gx: 50, gy: 50, active: false });
-
   return (
     <motion.div
-      initial={{ opacity: 0, y: 18 }}
+      initial={{ opacity: 0, y: 12 }}
       animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.4, delay: index * 0.07, ease: [0.16, 1, 0.3, 1] }}
-      style={{ perspective: '900px' }}
+      transition={{ duration: 0.35, delay: index * 0.05, ease: [0.16, 1, 0.3, 1] }}
+      className="group relative overflow-hidden bg-[#11101E]/85 backdrop-blur-xl rounded-2xl border border-white/[0.09] p-5 shadow-lg shadow-black/30 hover:border-violet-400/35 hover:bg-[#141326]/90 transition-all duration-200"
     >
-      <motion.div
-        onMouseMove={handleMove}
-        onMouseLeave={handleLeave}
-        animate={{ rotateX: tilt.rx, rotateY: tilt.ry }}
-        transition={{ type: 'spring', stiffness: 240, damping: 20 }}
-        style={{ transformStyle: 'preserve-3d' }}
-        className="group relative overflow-hidden bg-[#11101E]/80 backdrop-blur-2xl rounded-2xl border border-white/[0.10] p-5 shadow-xl shadow-black/40 hover:border-cyan-400/40 transition-colors duration-300"
-      >
-        {/* Dynamic cursor-following spotlight */}
-        <div
-          className="pointer-events-none absolute inset-0 transition-opacity duration-300"
-          style={{
-            opacity: tilt.active ? 1 : 0,
-            background: `radial-gradient(240px circle at ${tilt.gx}% ${tilt.gy}%, rgba(34, 211, 238, 0.12), transparent 60%)`,
-          }}
-        />
-        <div className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-violet-400/60 to-transparent opacity-60 group-hover:opacity-100 transition-opacity" />
+      <div className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-violet-400/50 to-transparent opacity-60 group-hover:opacity-100 transition-opacity" />
 
-        <div className="relative flex items-center justify-between mb-3" style={{ transform: 'translateZ(14px)' }}>
-          <span className="text-xs font-semibold text-slate-400 tracking-wide">{title}</span>
-          {Icon && (
-            <div className={`w-9 h-9 rounded-xl ${iconBg} ${iconColor} flex items-center justify-center shadow-inner`}>
-              <Icon className="w-4 h-4" />
-            </div>
-          )}
-        </div>
-        <div className={`relative text-2xl sm:text-3xl font-bold tracking-tight ${accentText}`} style={{ transform: 'translateZ(20px)' }}>
-          {rawNumber !== undefined ? (
-            <AnimatedNumber value={rawNumber} prefix={prefix} suffix={suffix} decimals={decimals} />
-          ) : (
-            value
-          )}
-        </div>
-        {subtitle && (
-          <div className="relative text-[11px] font-medium text-slate-400 mt-1.5" style={{ transform: 'translateZ(10px)' }}>
-            {subtitle}
+      <div className="flex items-center justify-between mb-3">
+        <span className="text-xs font-semibold text-slate-400 tracking-wide">{title}</span>
+        {Icon && (
+          <div className={`w-9 h-9 rounded-xl ${iconBg} ${iconColor} flex items-center justify-center`}>
+            <Icon className="w-4 h-4" />
           </div>
         )}
-      </motion.div>
+      </div>
+      <div className={`text-2xl sm:text-3xl font-bold tracking-tight ${accentText}`}>
+        {rawNumber !== undefined ? (
+          <AnimatedNumber value={rawNumber} prefix={prefix} suffix={suffix} decimals={decimals} />
+        ) : (
+          value
+        )}
+      </div>
+      {subtitle && (
+        <div className="text-[11px] font-medium text-slate-400 mt-1.5">
+          {subtitle}
+        </div>
+      )}
     </motion.div>
   );
 }

@@ -740,8 +740,15 @@ export default function App() {
 
   return (
     <div className="min-h-screen bg-[#06060C] flex flex-col font-sans text-slate-100 relative overflow-x-hidden">
-      {/* Real-time 60 FPS Three.js WebGL 3D Environment */}
-      <BillFlow3DScene />
+      {/* 3D WebGL Scene on Login Page; Subtle Static Ambient Glow inside Authenticated Dashboard */}
+      {!user ? (
+        <BillFlow3DScene />
+      ) : (
+        <div className="pointer-events-none fixed inset-0 overflow-hidden z-0" aria-hidden="true">
+          <div className="absolute -top-40 -left-24 w-[28rem] h-[28rem] rounded-full bg-violet-700/15 blur-[130px]" />
+          <div className="absolute top-1/4 -right-32 w-96 h-96 rounded-full bg-cyan-600/10 blur-[130px]" />
+        </div>
+      )}
 
       {/* 1. MODERN HORIZONTAL TOP NAVBAR */}
       <header className="bg-[#0B0B15]/80 backdrop-blur-xl border-b border-white/[0.08] px-4 sm:px-6 h-16 flex items-center justify-between sticky top-0 z-30">
@@ -943,14 +950,6 @@ export default function App() {
                         accentText={dunningQueue.length > 0 ? 'text-rose-400' : 'text-white'}
                       />
                     </div>
-
-                    {/* Interactive 3D Floating Telemetry Stage (Real Backend Data) */}
-                    <Floating3DShowcase
-                      compact
-                      mrr={dashSummary.mrr}
-                      activeSubs={dashSummary.active_subscriptions}
-                      invoiceCount={taxSummary?.total_invoices || invoices.length}
-                    />
 
                     {/* Revenue by Plan Chart (Left 2 cols) + Failed Payment Queue Panel (Right 1 col) */}
                     <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
