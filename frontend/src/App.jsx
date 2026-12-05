@@ -2205,14 +2205,14 @@ export default function App() {
           </div>
           </motion.div>
 
-          {/* Right-side Floating 3D Browser/Dashboard Frame */}
+          {/* Right-side Floating 3D Dashboard Preview (Decorative Illustrative Preview) */}
           <motion.div
-            initial={{ opacity: 0, x: 24 }}
-            animate={{ opacity: 1, x: 0 }}
-            transition={{ duration: 0.6, delay: 0.12 }}
-            className="lg:col-span-7 hidden lg:block"
+            initial={{ opacity: 0, x: 28, scale: 0.96 }}
+            animate={{ opacity: 1, x: 0, scale: 1 }}
+            transition={{ duration: 0.65, delay: 0.15, ease: [0.16, 1, 0.3, 1] }}
+            className="lg:col-span-7"
           >
-            <Floating3DShowcase mrr={294.00} activeSubs={8} invoiceCount={16} />
+            <Floating3DShowcase illustrative />
           </motion.div>
         </main>
       )}
