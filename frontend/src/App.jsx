@@ -1,18 +1,22 @@
 import React, { useState, useEffect } from 'react';
 import {
-  BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer,
+  BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid,
   PieChart, Pie, Cell
 } from 'recharts';
 import {
   LayoutDashboard, Repeat, FileText, CreditCard, RefreshCw,
-  Package, Users, RotateCcw, ShieldCheck, User as UserIcon
+  Package, Users, RotateCcw, ShieldCheck, User as UserIcon,
+  DollarSign, TrendingUp, AlertTriangle, Menu, X, LogOut, Plus, Download, Eye
 } from 'lucide-react';
+import { KpiCard, StatusBadge, SectionHeader, SurfaceCard } from './components/SaaSPrimitives';
 
 const API_BASE_URL = 'http://127.0.0.1:8000/api/v1';
+const PLAN_BAR_COLORS = ['#3B82F6', '#6366F1', '#14B8A6', '#10B981', '#F59E0B', '#8B5CF6'];
 
 export default function App() {
   const [activeTab, setActiveTab] = useState('signin'); // 'signin' | 'signup'
   const [navSection, setNavSection] = useState('dashboard'); // default to Overview dashboard
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -532,16 +536,20 @@ export default function App() {
   const fetchDashboard = async () => {
     try {
       setDashLoading(true);
-      const [sumRes, revRes, metRes, taxRes] = await Promise.all([
+      const [sumRes, revRes, metRes, taxRes, dunRes, invRes] = await Promise.all([
         fetch(`${API_BASE_URL}/dashboard/summary`),
         fetch(`${API_BASE_URL}/dashboard/revenue-by-plan`),
         fetch(`${API_BASE_URL}/dashboard/subscription-metrics`),
         fetch(`${API_BASE_URL}/invoices/tax-summary`),
+        fetch(`${API_BASE_URL}/dunning/queue`),
+        fetch(`${API_BASE_URL}/invoices`),
       ]);
       if (sumRes.ok) setDashSummary(await sumRes.json());
       if (revRes.ok) setDashRevByPlan(await revRes.json());
       if (metRes.ok) setDashMetrics(await metRes.json());
       if (taxRes.ok) setTaxSummary(await taxRes.json());
+      if (dunRes.ok) setDunningQueue(await dunRes.json());
+      if (invRes.ok) setInvoices(await invRes.json());
     } catch (err) {
       console.error('Dashboard fetch failed:', err);
     } finally {
@@ -728,33 +736,76 @@ export default function App() {
   };
 
   return (
-    <div className="min-h-screen bg-slate-50 flex flex-col font-sans">
-      {/* 1. TOP NAVBAR */}
-      <header className="bg-white border-b border-slate-200 px-6 py-3.5 flex items-center justify-between sticky top-0 z-30 shadow-sm">
+    <div className="min-h-screen bg-slate-50/80 flex flex-col font-sans text-slate-900">
+      {/* 1. MODERN HORIZONTAL TOP NAVBAR */}
+      <header className="bg-white/95 backdrop-blur border-b border-slate-200/80 px-4 sm:px-6 h-16 flex items-center justify-between sticky top-0 z-30">
         <div className="flex items-center space-x-3">
-          <div className="w-9 h-9 bg-indigo-600 text-white rounded-xl flex items-center justify-center font-bold text-sm shadow-sm">
+          {user && (
+            <button
+              onClick={() => setMobileNavOpen(!mobileNavOpen)}
+              className="lg:hidden p-2 rounded-lg text-slate-500 hover:bg-slate-100"
+              aria-label="Toggle Menu"
+            >
+              {mobileNavOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
+            </button>
+          )}
+          <div className="w-9 h-9 bg-gradient-to-br from-indigo-600 to-violet-600 text-white rounded-xl flex items-center justify-center font-bold text-sm shadow-sm">
             BF
           </div>
           <div>
-            <h1 className="text-sm sm:text-base font-bold text-slate-900 leading-tight">
+            <h1 className="text-base font-bold text-slate-900 leading-tight tracking-tight">
               BillFlow
             </h1>
-            <p className="text-[11px] text-slate-500 hidden sm:block">
-              Subscription &amp; Billing Management
+            <p className="text-[11px] text-slate-400 hidden sm:block">
+              Recurring Revenue &amp; Billing
             </p>
           </div>
         </div>
 
+        {/* Horizontal Top Navigation Tabs (Desktop) */}
+        {user && (
+          <nav className="hidden md:flex items-center space-x-1 h-full">
+            {[
+              { id: 'dashboard', label: 'Dashboard' },
+              { id: 'subscriptions', label: 'Subscriptions' },
+              { id: 'invoices', label: 'Invoices' },
+              { id: 'payments', label: 'Payments' },
+              { id: 'plans', label: 'Plans' },
+              { id: 'refunds', label: 'Refunds' },
+              { id: 'audit', label: 'Analytics' },
+            ].map((tab) => (
+              <button
+                key={tab.id}
+                onClick={() => {
+                  setNavSection(tab.id);
+                  if (tab.id === 'dashboard') fetchDashboard();
+                }}
+                className={`h-full px-3.5 text-xs font-semibold border-b-2 transition-colors ${
+                  navSection === tab.id
+                    ? 'border-indigo-600 text-indigo-600'
+                    : 'border-transparent text-slate-500 hover:text-slate-900'
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </nav>
+        )}
+
         {user && (
           <div className="flex items-center space-x-3">
-            <span className="text-xs bg-slate-100 text-slate-700 px-3 py-1.5 rounded-lg font-medium border border-slate-200 hidden sm:inline-block">
-              {user.email}
-            </span>
+            <div className="hidden sm:flex items-center space-x-2 bg-slate-100/80 px-3 py-1.5 rounded-full border border-slate-200/80">
+              <span className="w-5 h-5 rounded-full bg-indigo-600 text-white text-[10px] font-bold flex items-center justify-center uppercase">
+                {(user.name || user.email || 'U').slice(0, 2)}
+              </span>
+              <span className="text-xs text-slate-700 font-medium">{user.email}</span>
+            </div>
             <button
               onClick={handleSignOut}
-              className="px-3.5 py-1.5 bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold rounded-lg transition shadow-sm"
+              className="inline-flex items-center space-x-1.5 px-3 py-1.5 bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold rounded-xl transition shadow-sm"
             >
-              Sign Out
+              <LogOut className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">Sign Out</span>
             </button>
           </div>
         )}
@@ -762,16 +813,20 @@ export default function App() {
 
       {/* 2. BODY CONTENT */}
       {user ? (
-        <div className="flex flex-1">
-          {/* SIDEBAR */}
-          <aside className="w-60 bg-white border-r border-slate-200 p-4 flex flex-col justify-between flex-shrink-0">
+        <div className="flex flex-1 relative">
+          {/* SLEEK LEFT SIDEBAR */}
+          <aside
+            className={`${
+              mobileNavOpen ? 'fixed inset-y-0 left-0 top-16 z-20 flex' : 'hidden'
+            } lg:flex w-60 bg-white border-r border-slate-200/80 p-4 flex-col justify-between flex-shrink-0`}
+          >
             <div className="space-y-1">
-              <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400 px-3 py-1.5">
-                Menu
+              <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400 px-3 py-2">
+                Workspace
               </div>
 
               {[
-                { id: 'dashboard', label: 'Overview', Icon: LayoutDashboard, onClick: () => { setNavSection('dashboard'); fetchDashboard(); } },
+                { id: 'dashboard', label: 'Overview', Icon: LayoutDashboard, onClick: () => { setNavSection('dashboard'); fetchDashboard(); setMobileNavOpen(false); } },
                 { id: 'subscriptions', label: 'Subscriptions', Icon: Repeat },
                 { id: 'invoices', label: 'Invoices', Icon: FileText },
                 { id: 'payments', label: 'Payments', Icon: CreditCard },
@@ -784,11 +839,11 @@ export default function App() {
               ].map(({ id, label, Icon, onClick }) => (
                 <button
                   key={id}
-                  onClick={onClick || (() => setNavSection(id))}
-                  className={`w-full flex items-center space-x-3 px-3 py-2.5 rounded-xl text-sm font-medium transition text-left ${
+                  onClick={onClick || (() => { setNavSection(id); setMobileNavOpen(false); })}
+                  className={`w-full flex items-center space-x-3 px-3 py-2.5 rounded-xl text-sm transition text-left ${
                     navSection === id
-                      ? 'text-indigo-600 bg-indigo-50 font-semibold'
-                      : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
+                      ? 'text-indigo-600 bg-indigo-50/90 font-semibold shadow-xs'
+                      : 'text-slate-600 font-medium hover:text-slate-900 hover:bg-slate-50'
                   }`}
                 >
                   <Icon className="w-4 h-4 flex-shrink-0" />
@@ -798,239 +853,301 @@ export default function App() {
             </div>
 
             <div className="pt-4 mt-4 border-t border-slate-100 px-3">
-              <div className="flex items-center space-x-2 text-[11px] text-slate-400">
-                <span className="w-2 h-2 rounded-full bg-emerald-500"></span>
-                <span>System Operational</span>
+              <div className="flex items-center space-x-2 text-[11px] text-slate-400 font-medium">
+                <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+                <span>All Systems Operational</span>
               </div>
             </div>
           </aside>
 
           {/* MAIN WORKSPACE */}
-          <main className="flex-1 p-6 md:p-8 max-w-7xl overflow-y-auto">
+          <main className="flex-1 p-5 sm:p-6 lg:p-8 max-w-7xl mx-auto w-full overflow-y-auto">
             {navSection === 'dashboard' ? (
-              /* ADMIN DASHBOARD SECTION (M3 - Task 1) */
+              /* OVERVIEW DASHBOARD */
               <div className="space-y-6">
-                <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-                  <div>
-                    <h2 className="text-2xl font-bold text-slate-900">Admin Dashboard</h2>
-                    <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
-                      Business health overview: MRR, churn rate, trial conversion, and subscription metrics.
-                    </p>
-                  </div>
-                  <button
-                    onClick={fetchDashboard}
-                    disabled={dashLoading}
-                    className="inline-flex items-center space-x-2 px-4 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold rounded-xl shadow-sm transition disabled:opacity-50"
-                  >
-                    <span>🔄</span>
-                    <span>{dashLoading ? 'Refreshing...' : 'Refresh'}</span>
-                  </button>
-                </div>
+                <SectionHeader
+                  title="Dashboard Overview"
+                  description="Subscription health, recurring revenue, failed payment queue, and recent invoices."
+                  actions={
+                    <button
+                      onClick={fetchDashboard}
+                      disabled={dashLoading}
+                      className="inline-flex items-center space-x-2 px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold rounded-xl shadow-sm transition disabled:opacity-50"
+                    >
+                      <RefreshCw className={`w-3.5 h-3.5 ${dashLoading ? 'animate-spin' : ''}`} />
+                      <span>{dashLoading ? 'Refreshing...' : 'Refresh'}</span>
+                    </button>
+                  }
+                />
 
                 {dashLoading && !dashSummary ? (
-                  <div className="p-10 text-center text-slate-400 text-sm">Loading dashboard...</div>
+                  <SurfaceCard className="p-12 text-center text-slate-400 text-sm">Loading dashboard metrics...</SurfaceCard>
                 ) : dashSummary ? (
                   <>
-                    {/* KPI Summary Cards */}
-                    <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-                      {[
-                        { label: 'Total Customers', value: dashSummary.total_customers, icon: '👥', color: 'indigo' },
-                        { label: 'MRR', value: `$${parseFloat(dashSummary.mrr).toFixed(2)}`, icon: '💰', color: 'emerald' },
-                        { label: 'Churn Rate', value: `${dashSummary.churn_rate_percent}%`, icon: '📉', color: 'rose' },
-                        { label: 'Trial Conversion', value: `${dashSummary.trial_conversion_rate_percent}%`, icon: '📈', color: 'violet' },
-                      ].map(({ label, value, icon, color }) => (
-                        <div key={label} className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
-                          <div className="text-xl mb-2">{icon}</div>
-                          <div className={`text-2xl font-extrabold text-${color}-600 font-mono`}>{value}</div>
-                          <div className="text-xs text-slate-500 mt-1 font-medium">{label}</div>
-                        </div>
-                      ))}
+                    {/* 4 KPI Summary Cards */}
+                    <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+                      <KpiCard
+                        title="Active Subscriptions"
+                        value={dashSummary.active_subscriptions}
+                        subtitle={`${dashSummary.trial_subscriptions} in trial · ${dashSummary.total_subscriptions} total`}
+                        icon={Repeat}
+                        iconBg="bg-indigo-50"
+                        iconColor="text-indigo-600"
+                      />
+                      <KpiCard
+                        title="Monthly Recurring Revenue"
+                        value={`$${parseFloat(dashSummary.mrr).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
+                        subtitle={`${dashSummary.churn_rate_percent}% churn · ${dashSummary.trial_conversion_rate_percent}% trial conv.`}
+                        icon={TrendingUp}
+                        iconBg="bg-emerald-50"
+                        iconColor="text-emerald-600"
+                        accentText="text-emerald-700"
+                      />
+                      <KpiCard
+                        title="Total Revenue Billed"
+                        value={`$${parseFloat(taxSummary?.total_subtotal || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
+                        subtitle={`$${parseFloat(taxSummary?.total_tax_collected || 0).toFixed(2)} tax across ${taxSummary?.total_invoices || 0} invoices`}
+                        icon={DollarSign}
+                        iconBg="bg-blue-50"
+                        iconColor="text-blue-600"
+                      />
+                      <KpiCard
+                        title="Failed Payments Queue"
+                        value={dunningQueue.length}
+                        subtitle={`${dashSummary.past_due_subscriptions} past-due subscriptions`}
+                        icon={AlertTriangle}
+                        iconBg="bg-rose-50"
+                        iconColor="text-rose-600"
+                        accentText={dunningQueue.length > 0 ? 'text-rose-600' : 'text-slate-900'}
+                      />
                     </div>
 
-                    {/* Subscription Status Breakdown */}
-                    <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
-                      {[
-                        { label: 'Active', count: dashSummary.active_subscriptions, bg: 'bg-emerald-50', text: 'text-emerald-700', border: 'border-emerald-200' },
-                        { label: 'Trial', count: dashSummary.trial_subscriptions, bg: 'bg-indigo-50', text: 'text-indigo-700', border: 'border-indigo-200' },
-                        { label: 'Past Due', count: dashSummary.past_due_subscriptions, bg: 'bg-amber-50', text: 'text-amber-700', border: 'border-amber-200' },
-                        { label: 'Cancelled', count: dashSummary.cancelled_subscriptions, bg: 'bg-rose-50', text: 'text-rose-700', border: 'border-rose-200' },
-                        { label: 'Paused', count: dashSummary.paused_subscriptions, bg: 'bg-slate-50', text: 'text-slate-600', border: 'border-slate-200' },
-                      ].map(({ label, count, bg, text, border }) => (
-                        <div key={label} className={`${bg} border ${border} rounded-2xl p-4 text-center`}>
-                          <div className={`text-3xl font-extrabold font-mono ${text}`}>{count}</div>
-                          <div className={`text-[11px] font-semibold uppercase tracking-wider mt-1 ${text}`}>{label}</div>
+                    {/* Revenue by Plan Chart (Left 2 cols) + Failed Payment Queue Panel (Right 1 col) */}
+                    <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
+                      <SurfaceCard className="lg:col-span-2 p-5 sm:p-6">
+                        <div className="flex items-center justify-between mb-4">
+                          <div>
+                            <h3 className="text-sm font-bold text-slate-900">Revenue by Plan</h3>
+                            <p className="text-xs text-slate-400">Monthly recurring revenue breakdown across plans</p>
+                          </div>
+                          <span className="text-xs font-mono font-semibold text-indigo-600 bg-indigo-50 px-2.5 py-1 rounded-full">
+                            MRR: ${parseFloat(dashSummary.mrr).toFixed(2)}
+                          </span>
                         </div>
-                      ))}
-                    </div>
-
-                    {/* Recharts Analytics Grid */}
-                    <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-                      <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-5">
-                        <h3 className="text-sm font-bold text-slate-800 mb-3">📊 Revenue by Plan (Recharts)</h3>
-                        <div className="h-56">
+                        <div className="h-64">
                           <ResponsiveContainer width="100%" height="100%">
-                            <BarChart data={dashRevByPlan}>
-                              <XAxis dataKey="plan" tick={{ fontSize: 11 }} />
-                              <YAxis tick={{ fontSize: 11 }} />
-                              <Tooltip formatter={(val) => `$${parseFloat(val).toFixed(2)}`} />
-                              <Bar dataKey="revenue" fill="#6366F1" radius={[6, 6, 0, 0]} />
+                            <BarChart data={dashRevByPlan} barSize={40}>
+                              <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#F1F5F9" />
+                              <XAxis dataKey="plan" tick={{ fontSize: 11, fill: '#64748B' }} axisLine={false} tickLine={false} />
+                              <YAxis tick={{ fontSize: 11, fill: '#64748B' }} axisLine={false} tickLine={false} tickFormatter={(v) => `$${v}`} />
+                              <Tooltip
+                                cursor={{ fill: '#F8FAFC' }}
+                                contentStyle={{ borderRadius: '12px', border: '1px solid #E2E8F0', fontSize: '12px' }}
+                                formatter={(val) => [`$${parseFloat(val).toFixed(2)}`, 'Monthly Revenue']}
+                              />
+                              <Bar dataKey="revenue" radius={[8, 8, 0, 0]}>
+                                {dashRevByPlan.map((_, idx) => (
+                                  <Cell key={idx} fill={PLAN_BAR_COLORS[idx % PLAN_BAR_COLORS.length]} />
+                                ))}
+                              </Bar>
                             </BarChart>
                           </ResponsiveContainer>
                         </div>
-                      </div>
+                      </SurfaceCard>
 
-                      {dashMetrics && (
-                        <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-5">
-                          <h3 className="text-sm font-bold text-slate-800 mb-3">🍩 Subscription Status Distribution</h3>
-                          <div className="h-56">
-                            <ResponsiveContainer width="100%" height="100%">
-                              <PieChart>
-                                <Pie
-                                  data={dashMetrics.status_breakdown.filter((s) => s.count > 0)}
-                                  dataKey="count"
-                                  nameKey="status"
-                                  cx="50%"
-                                  cy="50%"
-                                  innerRadius={45}
-                                  outerRadius={80}
-                                  paddingAngle={3}
-                                >
-                                  {dashMetrics.status_breakdown.filter((s) => s.count > 0).map((entry, idx) => (
-                                    <Cell key={idx} fill={entry.color} />
-                                  ))}
-                                </Pie>
-                                <Tooltip />
-                              </PieChart>
-                            </ResponsiveContainer>
+                      {/* Right-Side Failed Payment Queue Panel */}
+                      <SurfaceCard className="p-5 sm:p-6 flex flex-col justify-between">
+                        <div>
+                          <div className="flex items-center justify-between mb-4">
+                            <div>
+                              <h3 className="text-sm font-bold text-slate-900">Failed Payment Queue</h3>
+                              <p className="text-xs text-slate-400">Dunning recovery pipeline</p>
+                            </div>
+                            <span className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold ${
+                              dunningQueue.length > 0 ? 'bg-rose-50 text-rose-700' : 'bg-emerald-50 text-emerald-700'
+                            }`}>
+                              {dunningQueue.length} failed
+                            </span>
+                          </div>
+
+                          <div className="space-y-2.5 max-h-56 overflow-y-auto pr-1">
+                            {dunningQueue.length === 0 ? (
+                              <div className="p-6 text-center bg-slate-50 rounded-xl border border-dashed border-slate-200 text-xs text-slate-400">
+                                No failed payments in queue.
+                              </div>
+                            ) : (
+                              dunningQueue.map((item) => (
+                                <div key={item.invoice_id} className="p-3 bg-slate-50/80 hover:bg-slate-100/70 rounded-xl border border-slate-200/80 flex items-center justify-between gap-2 transition">
+                                  <div className="min-w-0">
+                                    <div className="text-xs font-bold text-slate-900 truncate">
+                                      {item.customer_name || item.invoice_number}
+                                    </div>
+                                    <div className="text-[11px] text-slate-500 font-mono">
+                                      {item.invoice_number} · Attempt {item.retry_count}/{item.max_retries}
+                                    </div>
+                                    <div className="text-[11px] font-semibold text-rose-600 mt-0.5">
+                                      ${parseFloat(item.amount_due).toFixed(2)} due
+                                    </div>
+                                  </div>
+                                  <button
+                                    onClick={() => handleRetryDunningInvoice(item.invoice_id)}
+                                    disabled={!item.eligible_for_retry || dunningLoading}
+                                    className="px-2.5 py-1.5 bg-white hover:bg-indigo-600 hover:text-white text-indigo-600 border border-indigo-200 rounded-lg text-[11px] font-semibold transition flex-shrink-0 disabled:opacity-40"
+                                  >
+                                    Retry
+                                  </button>
+                                </div>
+                              ))
+                            )}
                           </div>
                         </div>
-                      )}
+
+                        <button
+                          onClick={() => setNavSection('dunning')}
+                          className="mt-4 w-full py-2 text-xs font-semibold text-indigo-600 hover:bg-indigo-50 rounded-xl transition border border-indigo-100"
+                        >
+                          Open Dunning &amp; Retries →
+                        </button>
+                      </SurfaceCard>
                     </div>
 
-                    {/* Regional Tax Summary Card */}
-                    {taxSummary && (
-                      <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
-                        <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
-                          <h3 className="text-sm font-bold text-slate-800">🏛️ Regional Tax Summary</h3>
-                          <span className="text-xs font-mono font-bold text-indigo-700">
-                            Total Tax Collected: ${parseFloat(taxSummary.total_tax_collected || 0).toFixed(2)}
-                          </span>
+                    {/* Recent Invoices Table */}
+                    <SurfaceCard className="overflow-hidden">
+                      <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+                        <div>
+                          <h3 className="text-sm font-bold text-slate-900">Recent Invoices</h3>
+                          <p className="text-xs text-slate-400">Latest billing cycle invoices across active subscriptions</p>
                         </div>
-                        <div className="overflow-x-auto">
-                          <table className="w-full text-left text-xs">
-                            <thead className="bg-slate-50 text-slate-600 font-semibold uppercase tracking-wider border-b border-slate-200">
-                              <tr>
-                                <th className="px-5 py-3">Country</th>
-                                <th className="px-5 py-3">Tax Rule</th>
-                                <th className="px-5 py-3">Invoices</th>
-                                <th className="px-5 py-3">Subtotal</th>
-                                <th className="px-5 py-3">Tax</th>
-                              </tr>
-                            </thead>
-                            <tbody className="divide-y divide-slate-100 text-slate-700">
-                              {taxSummary.by_country.map((row) => (
-                                <tr key={row.country}>
-                                  <td className="px-5 py-3 font-bold">{row.country}</td>
-                                  <td className="px-5 py-3 text-slate-500">{row.tax_label}</td>
-                                  <td className="px-5 py-3 font-mono">{row.invoice_count}</td>
-                                  <td className="px-5 py-3 font-mono">${parseFloat(row.subtotal).toFixed(2)}</td>
-                                  <td className="px-5 py-3 font-mono font-bold text-indigo-700">${parseFloat(row.tax_amount).toFixed(2)}</td>
+                        <button
+                          onClick={() => setNavSection('invoices')}
+                          className="text-xs font-semibold text-indigo-600 hover:text-indigo-700"
+                        >
+                          View all →
+                        </button>
+                      </div>
+                      <div className="overflow-x-auto">
+                        <table className="w-full text-left text-xs">
+                          <thead className="bg-slate-50/80 text-slate-500 font-semibold uppercase tracking-wider border-b border-slate-200/80">
+                            <tr>
+                              <th className="px-5 py-3">Invoice ID</th>
+                              <th className="px-5 py-3">Customer</th>
+                              <th className="px-5 py-3">Plan</th>
+                              <th className="px-5 py-3">Amount</th>
+                              <th className="px-5 py-3">Tax</th>
+                              <th className="px-5 py-3">Due Date</th>
+                              <th className="px-5 py-3">Status</th>
+                              <th className="px-5 py-3 text-right">PDF</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-slate-100 text-slate-700">
+                            {invoices.length === 0 ? (
+                              <tr><td colSpan="8" className="px-5 py-8 text-center text-slate-400">No invoices generated yet.</td></tr>
+                            ) : (
+                              invoices.slice(0, 6).map((inv) => (
+                                <tr key={inv.id} className="hover:bg-slate-50/70 transition">
+                                  <td className="px-5 py-3 font-mono font-semibold text-indigo-600">{inv.invoice_number}</td>
+                                  <td className="px-5 py-3 font-medium text-slate-900">{inv.customer_name || 'Customer'}</td>
+                                  <td className="px-5 py-3 text-slate-500">{inv.plan_name || 'Standard'}</td>
+                                  <td className="px-5 py-3 font-mono font-semibold">${parseFloat(inv.subtotal).toFixed(2)}</td>
+                                  <td className="px-5 py-3 font-mono text-slate-500">${parseFloat(inv.tax_amount).toFixed(2)}</td>
+                                  <td className="px-5 py-3 text-slate-500">{inv.due_date ? new Date(inv.due_date).toLocaleDateString() : '-'}</td>
+                                  <td className="px-5 py-3"><StatusBadge status={inv.status} /></td>
+                                  <td className="px-5 py-3 text-right">
+                                    <a
+                                      href={`${API_BASE_URL}/invoices/${inv.id}/pdf`}
+                                      target="_blank"
+                                      rel="noreferrer"
+                                      className="inline-flex items-center space-x-1 px-2.5 py-1 bg-slate-100 hover:bg-indigo-50 text-slate-700 hover:text-indigo-700 rounded-lg text-[11px] font-semibold transition"
+                                    >
+                                      <Download className="w-3 h-3" />
+                                      <span>PDF</span>
+                                    </a>
+                                  </td>
                                 </tr>
-                              ))}
-                            </tbody>
-                          </table>
-                        </div>
+                              ))
+                            )}
+                          </tbody>
+                        </table>
                       </div>
-                    )}
+                    </SurfaceCard>
 
-                    {/* Revenue by Plan Table */}
-                    {dashRevByPlan.length > 0 && (
-                      <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
-                        <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
-                          <h3 className="text-sm font-bold text-slate-800">💹 Revenue by Plan</h3>
-                          <span className="text-xs text-slate-400">Monthly contribution</span>
-                        </div>
-                        <div className="overflow-x-auto">
-                          <table className="w-full text-left text-xs">
-                            <thead className="bg-slate-50 text-slate-600 font-semibold uppercase tracking-wider border-b border-slate-200">
-                              <tr>
-                                <th className="px-5 py-3">Plan</th>
-                                <th className="px-5 py-3">Billing</th>
-                                <th className="px-5 py-3">Subscribers</th>
-                                <th className="px-5 py-3">Monthly Revenue</th>
-                                <th className="px-5 py-3">Share</th>
-                              </tr>
-                            </thead>
-                            <tbody className="divide-y divide-slate-100 text-slate-700">
-                              {dashRevByPlan.map((p, idx) => {
-                                const totalRev = dashRevByPlan.reduce((s, x) => s + x.revenue, 0);
-                                const share = totalRev > 0 ? ((p.revenue / totalRev) * 100).toFixed(1) : 0;
-                                return (
-                                  <tr key={idx} className="hover:bg-slate-50/70">
-                                    <td className="px-5 py-3 font-bold text-slate-900">{p.plan}</td>
-                                    <td className="px-5 py-3 capitalize text-slate-500">{p.billing_interval}</td>
-                                    <td className="px-5 py-3 font-mono">{p.subscriber_count}</td>
-                                    <td className="px-5 py-3 font-mono font-bold text-emerald-700">${parseFloat(p.revenue).toFixed(2)}</td>
-                                    <td className="px-5 py-3">
-                                      <div className="flex items-center space-x-2">
-                                        <div className="flex-1 bg-slate-100 rounded-full h-1.5">
-                                          <div className="bg-indigo-500 h-1.5 rounded-full" style={{width: `${share}%`}}></div>
-                                        </div>
-                                        <span className="text-[11px] text-slate-500 font-mono w-10 text-right">{share}%</span>
-                                      </div>
-                                    </td>
-                                  </tr>
-                                );
-                              })}
-                              <tr className="bg-slate-50 font-bold text-slate-900 border-t border-slate-200">
-                                <td className="px-5 py-3" colSpan="3">Total MRR</td>
-                                <td className="px-5 py-3 font-mono text-emerald-700">
-                                  ${dashRevByPlan.reduce((s, p) => s + p.revenue, 0).toFixed(2)}
-                                </td>
-                                <td className="px-5 py-3 text-slate-400 text-[11px]">100%</td>
-                              </tr>
-                            </tbody>
-                          </table>
-                        </div>
-                      </div>
-                    )}
-
-                    {/* Subscription Metrics Status Bar */}
-                    {dashMetrics && (
-                      <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 space-y-4">
-                        <h3 className="text-sm font-bold text-slate-800">📊 Subscription Status Breakdown</h3>
-                        <div className="space-y-2.5">
-                          {dashMetrics.status_breakdown.map((item) => (
-                            <div key={item.status} className="flex items-center space-x-3 text-xs">
-                              <span className="w-20 text-slate-600 font-medium">{item.status}</span>
-                              <div className="flex-1 bg-slate-100 rounded-full h-3">
-                                <div
-                                  className="h-3 rounded-full transition-all"
-                                  style={{ width: `${item.percent}%`, backgroundColor: item.color }}
-                                ></div>
-                              </div>
-                              <span className="w-10 text-right font-mono text-slate-700 font-bold">{item.count}</span>
-                              <span className="w-12 text-right font-mono text-slate-400">{item.percent}%</span>
+                    {/* Subscription Status Distribution + Regional Tax Summary */}
+                    <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+                      {dashMetrics && (
+                        <SurfaceCard className="p-5 sm:p-6 space-y-4">
+                          <h3 className="text-sm font-bold text-slate-900">Subscription Lifecycle Breakdown</h3>
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 items-center">
+                            <div className="h-44">
+                              <ResponsiveContainer width="100%" height="100%">
+                                <PieChart>
+                                  <Pie
+                                    data={dashMetrics.status_breakdown.filter((s) => s.count > 0)}
+                                    dataKey="count"
+                                    nameKey="status"
+                                    cx="50%"
+                                    cy="50%"
+                                    innerRadius={40}
+                                    outerRadius={68}
+                                    paddingAngle={3}
+                                  >
+                                    {dashMetrics.status_breakdown.filter((s) => s.count > 0).map((entry, idx) => (
+                                      <Cell key={idx} fill={entry.color} />
+                                    ))}
+                                  </Pie>
+                                  <Tooltip />
+                                </PieChart>
+                              </ResponsiveContainer>
                             </div>
-                          ))}
-                        </div>
-                        <div className="grid grid-cols-2 gap-4 pt-3 border-t border-slate-100 text-xs">
-                          <div className="p-3 bg-rose-50 rounded-xl border border-rose-100">
-                            <div className="font-semibold text-rose-700 mb-1">📉 Churn Rate</div>
-                            <div className="text-2xl font-extrabold text-rose-700 font-mono">{dashMetrics.churn_rate.churn_rate_percent}%</div>
-                            <div className="text-[11px] text-rose-500 mt-0.5">{dashMetrics.churn_rate.cancelled_subscriptions} of {dashMetrics.churn_rate.total_subscriptions} cancelled</div>
+                            <div className="space-y-2.5">
+                              {dashMetrics.status_breakdown.map((item) => (
+                                <div key={item.status} className="flex items-center space-x-2 text-xs">
+                                  <span className="w-2.5 h-2.5 rounded-full flex-shrink-0" style={{ backgroundColor: item.color }}></span>
+                                  <span className="flex-1 text-slate-600 font-medium">{item.status}</span>
+                                  <span className="font-mono font-bold text-slate-900">{item.count}</span>
+                                  <span className="font-mono text-slate-400 w-10 text-right">{item.percent}%</span>
+                                </div>
+                              ))}
+                            </div>
                           </div>
-                          <div className="p-3 bg-emerald-50 rounded-xl border border-emerald-100">
-                            <div className="font-semibold text-emerald-700 mb-1">📈 Trial Conversion</div>
-                            <div className="text-2xl font-extrabold text-emerald-700 font-mono">{dashMetrics.trial_conversion.conversion_rate_percent}%</div>
-                            <div className="text-[11px] text-emerald-500 mt-0.5">{dashMetrics.trial_conversion.converted_to_paid} of {dashMetrics.trial_conversion.total_trial_starters} converted</div>
+                        </SurfaceCard>
+                      )}
+
+                      {taxSummary && (
+                        <SurfaceCard className="overflow-hidden">
+                          <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+                            <h3 className="text-sm font-bold text-slate-900">Regional Tax Summary</h3>
+                            <span className="text-xs font-mono font-bold text-indigo-600">
+                              ${parseFloat(taxSummary.total_tax_collected || 0).toFixed(2)} collected
+                            </span>
                           </div>
-                        </div>
-                      </div>
-                    )}
+                          <div className="overflow-x-auto">
+                            <table className="w-full text-left text-xs">
+                              <thead className="bg-slate-50/80 text-slate-500 font-semibold uppercase tracking-wider border-b border-slate-200/80">
+                                <tr>
+                                  <th className="px-4 py-2.5">Country</th>
+                                  <th className="px-4 py-2.5">Rule</th>
+                                  <th className="px-4 py-2.5">Invoices</th>
+                                  <th className="px-4 py-2.5 text-right">Tax</th>
+                                </tr>
+                              </thead>
+                              <tbody className="divide-y divide-slate-100 text-slate-700">
+                                {taxSummary.by_country.map((row) => (
+                                  <tr key={row.country} className="hover:bg-slate-50/70">
+                                    <td className="px-4 py-2.5 font-bold text-slate-900">{row.country}</td>
+                                    <td className="px-4 py-2.5 text-slate-500">{row.tax_label}</td>
+                                    <td className="px-4 py-2.5 font-mono">{row.invoice_count}</td>
+                                    <td className="px-4 py-2.5 text-right font-mono font-bold text-indigo-600">${parseFloat(row.tax_amount).toFixed(2)}</td>
+                                  </tr>
+                                ))}
+                              </tbody>
+                            </table>
+                          </div>
+                        </SurfaceCard>
+                      )}
+                    </div>
                   </>
                 ) : (
-                  <div className="p-10 text-center text-slate-400 text-sm">Click Refresh to load dashboard data.</div>
+                  <SurfaceCard className="p-10 text-center text-slate-400 text-sm">Click Refresh to load dashboard data.</SurfaceCard>
                 )}
               </div>
             ) : navSection === 'subscriptions' ? (
