@@ -3,12 +3,16 @@ import {
   BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer,
   PieChart, Pie, Cell
 } from 'recharts';
+import {
+  LayoutDashboard, Repeat, FileText, CreditCard, RefreshCw,
+  Package, Users, RotateCcw, ShieldCheck, User as UserIcon
+} from 'lucide-react';
 
 const API_BASE_URL = 'http://127.0.0.1:8000/api/v1';
 
 export default function App() {
   const [activeTab, setActiveTab] = useState('signin'); // 'signin' | 'signup'
-  const [navSection, setNavSection] = useState('subscriptions'); // 'subscriptions' | 'invoices' | 'profile'
+  const [navSection, setNavSection] = useState('dashboard'); // default to Overview dashboard
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -733,10 +737,10 @@ export default function App() {
           </div>
           <div>
             <h1 className="text-sm sm:text-base font-bold text-slate-900 leading-tight">
-              BillFlow Subscription Billing Automation System
+              BillFlow
             </h1>
             <p className="text-[11px] text-slate-500 hidden sm:block">
-              Milestone 2: Recurring Revenue, Invoicing & Prorated Plan Operations
+              Subscription &amp; Billing Management
             </p>
           </div>
         </div>
@@ -760,137 +764,43 @@ export default function App() {
       {user ? (
         <div className="flex flex-1">
           {/* SIDEBAR */}
-          <aside className="w-64 bg-white border-r border-slate-200 p-4 space-y-2 flex-shrink-0">
-            <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400 px-3 py-1">
-              Navigation
+          <aside className="w-60 bg-white border-r border-slate-200 p-4 flex flex-col justify-between flex-shrink-0">
+            <div className="space-y-1">
+              <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400 px-3 py-1.5">
+                Menu
+              </div>
+
+              {[
+                { id: 'dashboard', label: 'Overview', Icon: LayoutDashboard, onClick: () => { setNavSection('dashboard'); fetchDashboard(); } },
+                { id: 'subscriptions', label: 'Subscriptions', Icon: Repeat },
+                { id: 'invoices', label: 'Invoices', Icon: FileText },
+                { id: 'payments', label: 'Payments', Icon: CreditCard },
+                { id: 'dunning', label: 'Dunning & Retries', Icon: RefreshCw },
+                { id: 'plans', label: 'Plans', Icon: Package },
+                { id: 'customers', label: 'Customers', Icon: Users },
+                { id: 'refunds', label: 'Refunds', Icon: RotateCcw },
+                { id: 'audit', label: 'Audit Logs', Icon: ShieldCheck },
+                { id: 'profile', label: 'Profile', Icon: UserIcon },
+              ].map(({ id, label, Icon, onClick }) => (
+                <button
+                  key={id}
+                  onClick={onClick || (() => setNavSection(id))}
+                  className={`w-full flex items-center space-x-3 px-3 py-2.5 rounded-xl text-sm font-medium transition text-left ${
+                    navSection === id
+                      ? 'text-indigo-600 bg-indigo-50 font-semibold'
+                      : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
+                  }`}
+                >
+                  <Icon className="w-4 h-4 flex-shrink-0" />
+                  <span>{label}</span>
+                </button>
+              ))}
             </div>
 
-            <button
-              onClick={() => { setNavSection('dashboard'); fetchDashboard(); }}
-              className={`w-full flex items-center space-x-3 px-3.5 py-2.5 rounded-xl text-sm font-semibold transition text-left ${
-                navSection === 'dashboard'
-                  ? 'text-indigo-600 bg-indigo-50'
-                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
-              }`}
-            >
-              <span className="text-base">📊</span>
-              <span>Admin Dashboard (M3-T1)</span>
-            </button>
-
-            <button
-              onClick={() => setNavSection('subscriptions')}
-              className={`w-full flex items-center space-x-3 px-3.5 py-2.5 rounded-xl text-sm font-semibold transition text-left ${
-                navSection === 'subscriptions'
-                  ? 'text-indigo-600 bg-indigo-50'
-                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
-              }`}
-            >
-              <span className="text-base">🔁</span>
-              <span>Proration & Plans (M2-T2)</span>
-            </button>
-
-            <button
-              onClick={() => setNavSection('invoices')}
-              className={`w-full flex items-center space-x-3 px-3.5 py-2.5 rounded-xl text-sm font-semibold transition text-left ${
-                navSection === 'invoices'
-                  ? 'text-indigo-600 bg-indigo-50'
-                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
-              }`}
-            >
-              <span className="text-base">📄</span>
-              <span>Invoices (M2-T1)</span>
-            </button>
-
-            <button
-              onClick={() => setNavSection('payments')}
-              className={`w-full flex items-center space-x-3 px-3.5 py-2.5 rounded-xl text-sm font-semibold transition text-left ${
-                navSection === 'payments'
-                  ? 'text-indigo-600 bg-indigo-50'
-                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
-              }`}
-            >
-              <span className="text-base">💳</span>
-              <span>Payments & Webhooks (M2-T3)</span>
-            </button>
-
-            <button
-              onClick={() => setNavSection('dunning')}
-              className={`w-full flex items-center space-x-3 px-3.5 py-2.5 rounded-xl text-sm font-semibold transition text-left ${
-                navSection === 'dunning'
-                  ? 'text-indigo-600 bg-indigo-50'
-                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
-              }`}
-            >
-              <span className="text-base">🔄</span>
-              <span>Dunning & Retries (M2-T4)</span>
-            </button>
-
-            <button
-              onClick={() => setNavSection('plans')}
-              className={`w-full flex items-center space-x-3 px-3.5 py-2.5 rounded-xl text-sm font-semibold transition text-left ${
-                navSection === 'plans'
-                  ? 'text-indigo-600 bg-indigo-50'
-                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
-              }`}
-            >
-              <span className="text-base">📦</span>
-              <span>Plans</span>
-            </button>
-
-            <button
-              onClick={() => setNavSection('customers')}
-              className={`w-full flex items-center space-x-3 px-3.5 py-2.5 rounded-xl text-sm font-semibold transition text-left ${
-                navSection === 'customers'
-                  ? 'text-indigo-600 bg-indigo-50'
-                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
-              }`}
-            >
-              <span className="text-base">👥</span>
-              <span>Customers</span>
-            </button>
-
-            <button
-              onClick={() => setNavSection('audit')}
-              className={`w-full flex items-center space-x-3 px-3.5 py-2.5 rounded-xl text-sm font-semibold transition text-left ${
-                navSection === 'audit'
-                  ? 'text-indigo-600 bg-indigo-50'
-                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
-              }`}
-            >
-              <span className="text-base">📜</span>
-              <span>Audit Logs</span>
-            </button>
-
-            <button
-              onClick={() => setNavSection('refunds')}
-              className={`w-full flex items-center space-x-3 px-3.5 py-2.5 rounded-xl text-sm font-semibold transition text-left ${
-                navSection === 'refunds'
-                  ? 'text-indigo-600 bg-indigo-50'
-                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
-              }`}
-            >
-              <span className="text-base">↩️</span>
-              <span>Refunds</span>
-            </button>
-
-            <button
-              onClick={() => setNavSection('profile')}
-              className={`w-full flex items-center space-x-3 px-3.5 py-2.5 rounded-xl text-sm font-semibold transition text-left ${
-                navSection === 'profile'
-                  ? 'text-indigo-600 bg-indigo-50'
-                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
-              }`}
-            >
-              <span className="text-base">👤</span>
-              <span>User Profile</span>
-            </button>
-
-            <div className="pt-6 mt-6 border-t border-slate-100">
-              <div className="p-3 bg-indigo-50/60 rounded-xl border border-indigo-100 text-xs text-indigo-900">
-                <div className="font-bold mb-1">Full Stack Connected</div>
-                <div className="text-[11px] text-indigo-700">
-                  All Milestone 1, 2 &amp; 3 APIs connected to UI.
-                </div>
+            <div className="pt-4 mt-4 border-t border-slate-100 px-3">
+              <div className="flex items-center space-x-2 text-[11px] text-slate-400">
+                <span className="w-2 h-2 rounded-full bg-emerald-500"></span>
+                <span>System Operational</span>
               </div>
             </div>
           </aside>
