@@ -860,7 +860,7 @@ export default function App() {
               </div>
 
               {[
-                { id: 'dashboard', label: 'Overview', Icon: LayoutDashboard },
+                { id: 'dashboard', label: 'Admin Dashboard', Icon: LayoutDashboard },
                 { id: 'subscriptions', label: 'Subscriptions', Icon: Repeat },
                 { id: 'invoices', label: 'Invoices', Icon: FileText },
                 { id: 'payments', label: 'Payments', Icon: CreditCard },
@@ -898,10 +898,10 @@ export default function App() {
           {/* CONTINUOUS 3D SCROLLING WORKSPACE */}
           <main className="flex-1 px-5 sm:px-6 lg:px-10 max-w-7xl mx-auto w-full">
             <Scroll3DSection id="dashboard" onActive={setNavSection}>
-              /* OVERVIEW DASHBOARD */
+              {/* ADMIN DASHBOARD */}
               <div className="space-y-6">
                 <SectionHeader
-                  title="Dashboard Overview"
+                  title="Admin Dashboard"
                   description="Subscription health, recurring revenue, failed payment queue, and recent invoices."
                   actions={
                     <button
