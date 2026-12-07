@@ -176,6 +176,7 @@ def change_subscription_plan(
 
 
 @router.get("/{subscription_id}/plan-history", response_model=list[PlanChangeHistoryItem])
+@router.get("/{subscription_id}/history", response_model=list[PlanChangeHistoryItem])
 def get_subscription_plan_history(
     subscription_id: str,
     db: Session = Depends(get_db)

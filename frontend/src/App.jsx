@@ -109,6 +109,15 @@ export default function App() {
   const [auditLogs, setAuditLogs] = useState([]);
   const [auditLoading, setAuditLoading] = useState(false);
   const [auditEntityFilter, setAuditEntityFilter] = useState('');
+  const [auditCustomerFilter, setAuditCustomerFilter] = useState('');
+  const [auditActionFilter, setAuditActionFilter] = useState('');
+  const [auditStartDate, setAuditStartDate] = useState('');
+  const [auditEndDate, setAuditEndDate] = useState('');
+
+  // Customer Billing Timeline & Activity Summary (M3 - Task 3)
+  const [selectedCustomerHistory, setSelectedCustomerHistory] = useState(null);
+  const [selectedCustomerSummary, setSelectedCustomerSummary] = useState(null);
+  const [custTimelineLoading, setCustTimelineLoading] = useState(false);
 
   // Tax Summary & Refunds States
   const [taxSummary, setTaxSummary] = useState(null);
@@ -160,7 +169,7 @@ export default function App() {
 
   useEffect(() => {
     if (user) fetchAuditLogs();
-  }, [auditEntityFilter]);
+  }, [auditEntityFilter, auditCustomerFilter, auditActionFilter, auditStartDate, auditEndDate]);
 
   const scrollToSection = (id) => {
     setNavSection(id);
@@ -747,12 +756,34 @@ export default function App() {
       setAuditLoading(true);
       const params = new URLSearchParams();
       if (auditEntityFilter) params.append('entity_type', auditEntityFilter);
+      if (auditCustomerFilter) params.append('customer_id', auditCustomerFilter);
+      if (auditActionFilter.trim()) params.append('action', auditActionFilter.trim());
+      if (auditStartDate) params.append('start_date', auditStartDate);
+      if (auditEndDate) params.append('end_date', auditEndDate);
       const res = await fetch(`${API_BASE_URL}/audit-logs?${params.toString()}`);
       if (res.ok) setAuditLogs(await res.json());
     } catch (err) {
       console.error('Failed to fetch audit logs:', err);
     } finally {
       setAuditLoading(false);
+    }
+  };
+
+  const fetchCustomerTimeline = async (customerId) => {
+    try {
+      setCustTimelineLoading(true);
+      setSelectedCustomerHistory(null);
+      setSelectedCustomerSummary(null);
+      const [histRes, sumRes] = await Promise.all([
+        fetch(`${API_BASE_URL}/customers/${customerId}/billing-history`),
+        fetch(`${API_BASE_URL}/customers/${customerId}/activity-summary`),
+      ]);
+      if (histRes.ok) setSelectedCustomerHistory(await histRes.json());
+      if (sumRes.ok) setSelectedCustomerSummary(await sumRes.json());
+    } catch (err) {
+      console.error('Failed to load customer timeline:', err);
+    } finally {
+      setCustTimelineLoading(false);
     }
   };
 
@@ -1828,13 +1859,14 @@ export default function App() {
                           <th className="px-4 py-3.5">Country</th>
                           <th className="px-4 py-3.5">Currency</th>
                           <th className="px-4 py-3.5">Created</th>
+                          <th className="px-4 py-3.5 text-right">History</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-white/[0.06] text-slate-200">
                         {custLoading ? (
-                          <tr><td colSpan="6" className="px-4 py-8 text-center text-slate-400">Loading customers...</td></tr>
+                          <tr><td colSpan="7" className="px-4 py-8 text-center text-slate-400">Loading customers...</td></tr>
                         ) : customers.length === 0 ? (
-                          <tr><td colSpan="6" className="px-4 py-8 text-center text-slate-400">No customers found.</td></tr>
+                          <tr><td colSpan="7" className="px-4 py-8 text-center text-slate-400">No customers found.</td></tr>
                         ) : (
                           customers.map((c) => (
                             <tr key={c.id} className="hover:bg-white/[0.04]">
@@ -1844,6 +1876,14 @@ export default function App() {
                               <td className="px-4 py-3">{c.country}</td>
                               <td className="px-4 py-3 font-mono">{c.currency}</td>
                               <td className="px-4 py-3 text-slate-500">{c.created_at ? new Date(c.created_at).toLocaleDateString() : '-'}</td>
+                              <td className="px-4 py-3 text-right">
+                                <button
+                                  onClick={() => fetchCustomerTimeline(c.id)}
+                                  className="px-2.5 py-1 bg-violet-500/15 hover:bg-violet-500/25 text-violet-300 border border-violet-400/25 rounded-lg text-[11px] font-semibold transition"
+                                >
+                                  Timeline
+                                </button>
+                              </td>
                             </tr>
                           ))
                         )}
@@ -1862,17 +1902,48 @@ export default function App() {
                     <h2 className="text-2xl font-bold text-white">Audit Logs</h2>
                     <p className="text-xs sm:text-sm text-slate-500 mt-0.5">Immutable compliance trail across plans, subscriptions, invoices, and payments.</p>
                   </div>
-                  <select
-                    value={auditEntityFilter}
-                    onChange={(e) => setAuditEntityFilter(e.target.value)}
-                    className="px-3 py-2 text-xs rounded-xl border border-white/15 bg-[#11101E]/85 backdrop-blur-xl focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                  >
-                    <option value="">All Entities</option>
-                    <option value="plan">Plan</option>
-                    <option value="subscription">Subscription</option>
-                    <option value="invoice">Invoice</option>
-                    <option value="payment">Payment</option>
-                  </select>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <select
+                      value={auditCustomerFilter}
+                      onChange={(e) => setAuditCustomerFilter(e.target.value)}
+                      className="px-3 py-2 text-xs rounded-xl border border-white/15 bg-[#11101E] focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                    >
+                      <option value="">All Customers</option>
+                      {customers.map((c) => (
+                        <option key={c.id} value={c.id}>{c.name}</option>
+                      ))}
+                    </select>
+                    <select
+                      value={auditEntityFilter}
+                      onChange={(e) => setAuditEntityFilter(e.target.value)}
+                      className="px-3 py-2 text-xs rounded-xl border border-white/15 bg-[#11101E] focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                    >
+                      <option value="">All Entities</option>
+                      <option value="plan">Plan</option>
+                      <option value="subscription">Subscription</option>
+                      <option value="invoice">Invoice</option>
+                      <option value="payment">Payment</option>
+                    </select>
+                    <input
+                      type="text"
+                      value={auditActionFilter}
+                      onChange={(e) => setAuditActionFilter(e.target.value)}
+                      placeholder="Action (e.g. plan_changed)"
+                      className="px-3 py-2 text-xs rounded-xl border border-white/15 bg-[#11101E] focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                    />
+                    <input
+                      type="date"
+                      value={auditStartDate}
+                      onChange={(e) => setAuditStartDate(e.target.value)}
+                      className="px-3 py-2 text-xs rounded-xl border border-white/15 bg-[#11101E] focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                    />
+                    <input
+                      type="date"
+                      value={auditEndDate}
+                      onChange={(e) => setAuditEndDate(e.target.value)}
+                      className="px-3 py-2 text-xs rounded-xl border border-white/15 bg-[#11101E] focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                    />
+                  </div>
                 </div>
 
                 <div className="bg-[#11101E]/85 backdrop-blur-xl rounded-2xl border border-white/[0.08] shadow-sm overflow-hidden">
@@ -2723,6 +2794,76 @@ export default function App() {
                 <button type="submit" className="px-4 py-2 bg-rose-600 hover:bg-rose-700 text-white rounded-xl font-semibold">Confirm Refund</button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* CUSTOMER BILLING TIMELINE & ACTIVITY SUMMARY MODAL (M3 - Task 3) */}
+      {(selectedCustomerHistory || custTimelineLoading) && (
+        <div className="fixed inset-0 bg-black/70 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <div className="bg-[#11101E] rounded-2xl max-w-2xl w-full p-6 shadow-xl border border-white/[0.08] space-y-5 max-h-[90vh] overflow-y-auto">
+            <div className="flex justify-between items-center border-b border-white/[0.06] pb-3">
+              <div>
+                <h3 className="font-bold text-white text-base">
+                  {selectedCustomerHistory ? `${selectedCustomerHistory.customer_name} — Billing Timeline` : 'Loading Timeline...'}
+                </h3>
+                <p className="text-xs text-slate-400">
+                  {selectedCustomerHistory?.company_name || selectedCustomerHistory?.email || ''}
+                </p>
+              </div>
+              <button
+                onClick={() => { setSelectedCustomerHistory(null); setSelectedCustomerSummary(null); }}
+                className="text-slate-400 hover:text-white text-lg"
+              >
+                &times;
+              </button>
+            </div>
+
+            {custTimelineLoading ? (
+              <div className="py-10 text-center text-xs text-slate-400">Loading customer activity...</div>
+            ) : (
+              <>
+                {selectedCustomerSummary && (
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                    {[
+                      { label: 'Invoices', val: selectedCustomerSummary.total_invoices },
+                      { label: 'Total Paid', val: `$${parseFloat(selectedCustomerSummary.total_paid).toFixed(2)}` },
+                      { label: 'Failed Payments', val: selectedCustomerSummary.failed_payments },
+                      { label: 'Refunds', val: selectedCustomerSummary.refunds },
+                    ].map((s) => (
+                      <div key={s.label} className="p-3 bg-white/[0.04] border border-white/[0.08] rounded-xl text-center">
+                        <div className="text-lg font-bold font-mono text-white">{s.val}</div>
+                        <div className="text-[11px] text-slate-400 mt-0.5">{s.label}</div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                <div className="space-y-2.5">
+                  <h4 className="text-xs font-bold uppercase tracking-wider text-slate-400">Chronological Events</h4>
+                  {(!selectedCustomerHistory?.events || selectedCustomerHistory.events.length === 0) ? (
+                    <p className="text-xs text-slate-400 py-4 text-center">No billing events recorded yet.</p>
+                  ) : (
+                    selectedCustomerHistory.events.map((ev, idx) => (
+                      <div key={idx} className="p-3 bg-white/[0.03] border border-white/[0.08] rounded-xl flex items-center justify-between gap-3 text-xs">
+                        <div>
+                          <div className="font-bold text-white">{ev.title}</div>
+                          <div className="text-slate-400 text-[11px]">{ev.description}</div>
+                        </div>
+                        <div className="text-right flex-shrink-0">
+                          {ev.amount !== null && ev.amount !== undefined && (
+                            <div className="font-mono font-bold text-teal-300">${parseFloat(ev.amount).toFixed(2)}</div>
+                          )}
+                          <div className="text-[10px] text-slate-500">
+                            {ev.timestamp ? new Date(ev.timestamp).toLocaleDateString() : '-'}
+                          </div>
+                        </div>
+                      </div>
+                    ))
+                  )}
+                </div>
+              </>
+            )}
           </div>
         </div>
       )}

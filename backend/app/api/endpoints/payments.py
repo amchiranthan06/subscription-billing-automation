@@ -8,6 +8,7 @@ from app.models.models import Payment, Invoice, Customer
 from app.models.enums import PaymentStatus
 from app.schemas.schemas import PaymentProcessRequest, PaymentProcessResponse, PaymentListItem
 from app.services.payment import process_mock_payment
+from app.services.dunning import get_dunning_queue
 
 router = APIRouter(prefix="/payments", tags=["Payments (Milestone 2 - Task 3)"])
 
@@ -87,6 +88,15 @@ def list_payments(
 
     payments = query.order_by(Payment.created_at.desc()).all()
     return [_format_payment_list_item(p) for p in payments]
+
+
+@router.get("/failed")
+def list_failed_payments(db: Session = Depends(get_db)):
+    """
+    M3 - Task 2: Failed Payment Queue.
+    Returns failed payment queue items with retry attempt counts and next retry date.
+    """
+    return get_dunning_queue(db)
 
 
 @router.get("/{payment_id}", response_model=PaymentListItem)
