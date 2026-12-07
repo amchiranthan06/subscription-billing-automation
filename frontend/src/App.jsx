@@ -7,7 +7,7 @@ import {
 import {
   LayoutDashboard, Repeat, FileText, CreditCard, RefreshCw,
   Package, Users, RotateCcw, ShieldCheck, User as UserIcon,
-  DollarSign, TrendingUp, AlertTriangle, Menu, X, LogOut, Plus, Download, Eye
+  DollarSign, TrendingUp, AlertTriangle, Menu, X, LogOut, Plus, Download, Eye, Sun, Moon
 } from 'lucide-react';
 import { KpiCard, StatusBadge, SectionHeader, SurfaceCard } from './components/SaaSPrimitives';
 import BillFlow3DScene from './components/BillFlow3DScene';
@@ -21,6 +21,7 @@ export default function App() {
   const [activeTab, setActiveTab] = useState('signin'); // 'signin' | 'signup'
   const [navSection, setNavSection] = useState('dashboard'); // default to Overview dashboard
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const [theme, setTheme] = useState(() => localStorage.getItem('billflow_theme') || 'dark');
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -117,6 +118,14 @@ export default function App() {
   const [refundForm, setRefundForm] = useState({ invoice_id: '', reason: 'Customer cancellation refund', prorate_unused: false, cancel_subscription: false });
   const [refundError, setRefundError] = useState('');
   const [refundMsg, setRefundMsg] = useState('');
+
+  // Sync Dark / Light theme class on <html>
+  useEffect(() => {
+    const root = document.documentElement;
+    root.classList.toggle('light', theme === 'light');
+    root.classList.toggle('dark', theme === 'dark');
+    localStorage.setItem('billflow_theme', theme);
+  }, [theme]);
 
   // Check for saved token on load
   useEffect(() => {
@@ -750,7 +759,7 @@ export default function App() {
   return (
     <div className="min-h-screen bg-[#06060C] flex flex-col font-sans text-slate-100 relative overflow-x-clip">
       {/* Scroll-driven Three.js WebGL 3D Environment */}
-      <BillFlow3DScene subtle={Boolean(user)} />
+      <BillFlow3DScene subtle={Boolean(user)} theme={theme} />
       {user && <ScrollProgressBar />}
 
       {/* 1. MODERN HORIZONTAL TOP NAVBAR */}
@@ -805,23 +814,35 @@ export default function App() {
           </nav>
         )}
 
-        {user && (
-          <div className="flex items-center space-x-3">
-            <div className="hidden sm:flex items-center space-x-2 bg-white/[0.05] px-3 py-1.5 rounded-full border border-white/10">
-              <span className="w-5 h-5 rounded-full bg-gradient-to-br from-violet-500 to-teal-400 text-white text-[10px] font-bold flex items-center justify-center uppercase">
-                {(user.name || user.email || 'U').slice(0, 2)}
-              </span>
-              <span className="text-xs text-slate-200 font-medium">{user.email}</span>
-            </div>
-            <button
-              onClick={handleSignOut}
-              className="inline-flex items-center space-x-1.5 px-3 py-1.5 bg-white/[0.06] hover:bg-white/[0.12] border border-white/10 text-slate-200 text-xs font-semibold rounded-xl transition"
-            >
-              <LogOut className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">Sign Out</span>
-            </button>
-          </div>
-        )}
+        <div className="flex items-center space-x-2.5">
+          <button
+            type="button"
+            onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
+            aria-label="Toggle color theme"
+            className="inline-flex items-center space-x-1.5 px-3 py-1.5 bg-white/[0.06] hover:bg-white/[0.12] border border-white/10 text-slate-200 text-xs font-semibold rounded-xl transition"
+          >
+            {theme === 'dark' ? <Sun className="w-3.5 h-3.5 text-amber-300" /> : <Moon className="w-3.5 h-3.5 text-violet-600" />}
+            <span className="hidden sm:inline">{theme === 'dark' ? 'Light' : 'Dark'}</span>
+          </button>
+
+          {user && (
+            <>
+              <div className="hidden sm:flex items-center space-x-2 bg-white/[0.05] px-3 py-1.5 rounded-full border border-white/10">
+                <span className="w-5 h-5 rounded-full bg-gradient-to-br from-violet-500 to-teal-400 text-white text-[10px] font-bold flex items-center justify-center uppercase">
+                  {(user.name || user.email || 'U').slice(0, 2)}
+                </span>
+                <span className="text-xs text-slate-200 font-medium">{user.email}</span>
+              </div>
+              <button
+                onClick={handleSignOut}
+                className="inline-flex items-center space-x-1.5 px-3 py-1.5 bg-white/[0.06] hover:bg-white/[0.12] border border-white/10 text-slate-200 text-xs font-semibold rounded-xl transition"
+              >
+                <LogOut className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">Sign Out</span>
+              </button>
+            </>
+          )}
+        </div>
       </header>
 
       {/* 2. BODY CONTENT */}
@@ -965,6 +986,8 @@ export default function App() {
                               <Tooltip
                                 cursor={{ fill: 'rgba(139, 92, 246, 0.08)' }}
                                 contentStyle={{ backgroundColor: '#121122', borderRadius: '12px', border: '1px solid rgba(255,255,255,0.12)', fontSize: '12px', color: '#F8FAFC' }}
+                                itemStyle={{ color: '#E2E8F0' }}
+                                labelStyle={{ color: '#F8FAFC', fontWeight: 600 }}
                                 formatter={(val) => [`$${parseFloat(val).toFixed(2)}`, 'Monthly Revenue']}
                               />
                               <Bar dataKey="revenue" radius={[8, 8, 0, 0]} animationDuration={800}>

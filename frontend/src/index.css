@@ -7,6 +7,10 @@
   color-scheme: dark;
 }
 
+html.light {
+  color-scheme: light;
+}
+
 @keyframes floatSlow {
   0%, 100% {
     transform: translate3d(0, 0, 0) scale(1);
@@ -53,7 +57,7 @@
   animation: gradientShift 10s ease infinite;
 }
 
-/* Custom sleek dark scrollbar */
+/* Custom sleek scrollbar */
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;
@@ -67,4 +71,126 @@
 }
 ::-webkit-scrollbar-thumb:hover {
   background: rgba(139, 92, 246, 0.6);
+}
+
+/* ─── Light Mode Theme Overrides ─── */
+html.light body {
+  background-color: #f8fafc !important;
+  color: #0f172a !important;
+}
+
+html.light .bg-\[\#06060C\] {
+  background-color: #f8fafc !important;
+  color: #0f172a !important;
+}
+
+html.light .bg-\[\#0B0B15\]\/80,
+html.light .bg-\[\#0B0B15\]\/75 {
+  background-color: rgba(255, 255, 255, 0.9) !important;
+}
+
+html.light .bg-\[\#11101E\]\/85,
+html.light .bg-\[\#11101E\]\/80,
+html.light .bg-\[\#11101E\] {
+  background-color: rgba(255, 255, 255, 0.94) !important;
+  box-shadow: 0 4px 20px -4px rgba(15, 23, 42, 0.08) !important;
+}
+
+html.light .hover\:bg-\[\#141326\]\/90:hover {
+  background-color: #ffffff !important;
+}
+
+html.light .bg-white\/\[0\.02\],
+html.light .bg-white\/\[0\.03\],
+html.light .bg-white\/\[0\.04\],
+html.light .bg-white\/\[0\.05\],
+html.light .bg-white\/\[0\.06\] {
+  background-color: #f1f5f9 !important;
+}
+
+html.light .hover\:bg-white\/\[0\.03\]:hover,
+html.light .hover\:bg-white\/\[0\.04\]:hover,
+html.light .hover\:bg-white\/\[0\.05\]:hover,
+html.light .hover\:bg-white\/\[0\.06\]:hover,
+html.light .hover\:bg-white\/\[0\.12\]:hover {
+  background-color: #e2e8f0 !important;
+}
+
+html.light .border-white\/\[0\.06\],
+html.light .border-white\/\[0\.08\],
+html.light .border-white\/\[0\.09\],
+html.light .border-white\/\[0\.10\],
+html.light .border-white\/10,
+html.light .border-white\/15 {
+  border-color: #e2e8f0 !important;
+}
+
+html.light .divide-white\/\[0\.06\] > :not([hidden]) ~ :not([hidden]) {
+  border-color: #f1f5f9 !important;
+}
+
+/* Text polarity in Light Mode */
+html.light .text-white {
+  color: #0f172a !important;
+}
+html.light .bg-gradient-to-br.text-white,
+html.light .bg-gradient-to-r.text-white,
+html.light button.bg-gradient-to-r,
+html.light .bg-gradient-to-r .text-white {
+  color: #ffffff !important;
+}
+html.light .text-slate-100,
+html.light .text-slate-200 {
+  color: #1e293b !important;
+}
+html.light .text-slate-300 {
+  color: #334155 !important;
+}
+html.light .text-slate-400 {
+  color: #64748b !important;
+}
+html.light .hover\:text-slate-100:hover,
+html.light .hover\:text-white:hover {
+  color: #0f172a !important;
+}
+
+/* Gradient Headings in Light Mode */
+html.light .bg-clip-text.text-transparent {
+  background-image: linear-gradient(to right, #1e1b4b, #4c1d95, #0f766e) !important;
+}
+
+/* Accent & Badge readability in Light Mode */
+html.light .text-teal-300,
+html.light .text-teal-200 {
+  color: #0f766e !important;
+}
+html.light .text-violet-300,
+html.light .text-violet-400,
+html.light .text-violet-200 {
+  color: #5b21b6 !important;
+}
+html.light .text-rose-300,
+html.light .text-rose-400,
+html.light .text-rose-200 {
+  color: #be123c !important;
+}
+html.light .text-amber-300,
+html.light .text-amber-200 {
+  color: #b45309 !important;
+}
+html.light .text-cyan-300 {
+  color: #0e7490 !important;
+}
+
+/* Inputs & Selects in Light Mode */
+html.light input,
+html.light select,
+html.light textarea {
+  color: #0f172a !important;
+  background-color: #ffffff !important;
+  border-color: #cbd5e1 !important;
+}
+
+html.light ::-webkit-scrollbar-track {
+  background: #f1f5f9;
 }

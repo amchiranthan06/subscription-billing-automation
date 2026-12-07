@@ -8,8 +8,15 @@ import * as THREE from 'three';
  * - Dynamic undulating 3D particle wave field
  * - Mouse-following camera parallax + scroll-based depth
  */
-export default function BillFlow3DScene({ subtle = false }) {
+export default function BillFlow3DScene({ subtle = false, theme = 'dark' }) {
   const mountRef = useRef(null);
+  const sceneRef = useRef(null);
+
+  useEffect(() => {
+    if (sceneRef.current) {
+      sceneRef.current.fog = new THREE.FogExp2(theme === 'light' ? 0xf8fafc : 0x06060c, 0.032);
+    }
+  }, [theme]);
 
   useEffect(() => {
     const container = mountRef.current;
@@ -19,7 +26,8 @@ export default function BillFlow3DScene({ subtle = false }) {
     const height = window.innerHeight;
 
     const scene = new THREE.Scene();
-    scene.fog = new THREE.FogExp2(0x06060c, 0.032);
+    sceneRef.current = scene;
+    scene.fog = new THREE.FogExp2(theme === 'light' ? 0xf8fafc : 0x06060c, 0.032);
 
     const camera = new THREE.PerspectiveCamera(55, width / height, 0.1, 120);
     camera.position.set(0, 1.2, 16);
@@ -271,7 +279,9 @@ export default function BillFlow3DScene({ subtle = false }) {
     <div
       ref={mountRef}
       className={`fixed inset-0 pointer-events-none z-0 transition-opacity duration-500 ${
-        subtle ? 'opacity-45' : 'opacity-90'
+        theme === 'light'
+          ? subtle ? 'opacity-20' : 'opacity-35'
+          : subtle ? 'opacity-45' : 'opacity-90'
       }`}
       aria-hidden="true"
     />
